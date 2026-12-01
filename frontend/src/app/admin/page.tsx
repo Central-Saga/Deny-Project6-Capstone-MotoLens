@@ -1,26 +1,25 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  Activity,
-  AlertOctagon,
   BarChart3,
+  Camera,
   Check,
-  CheckCircle2,
   Cpu,
-  Database,
-  ExternalLink,
-  FileText,
+  Eye,
   Flag,
+  Gauge,
+  Image as ImageIcon,
   Loader2,
+  MapPin,
   MessageSquareWarning,
+  Phone,
   Plus,
   Shield,
-  ShieldAlert,
   ShieldCheck,
   Trash2,
+  User as UserIcon,
   X,
 } from 'lucide-react';
 import type {
@@ -31,17 +30,26 @@ import type {
   AdminReportItem,
   ReportStatus,
 } from '@/types/admin';
-import type { FeedbackReviewStatus } from '@/types/inspection';
+import type {
+  FeedbackReviewStatus,
+  MotorcycleInspection,
+} from '@/types/inspection';
 import type {
   MotorcycleCategory,
+  MotorcycleDetail,
   MotorcycleListItem,
   MotorcycleModelRef,
 } from '@/types/motorcycle';
 import { adminService } from '@/services/adminService';
+import { inspectionService } from '@/services/inspectionService';
 import { motorcycleService } from '@/services/motorcycleService';
 import { ApiClientError } from '@/services/apiClient';
 import { useAuth } from '@/hooks/useAuth';
+import { BoundingBoxViewer } from '@/components/features/BoundingBoxViewer';
+import { ConditionBadge } from '@/components/shared/ConditionBadge';
+import { DamageSummaryPills } from '@/components/shared/DamageSummaryPills';
 import { PriceBadge } from '@/components/shared/PriceBadge';
+import { VerificationBadge } from '@/components/shared/VerificationBadge';
 import { formatCurrency, formatDateTimeWita } from '@/utils/formatters';
 import {
   AdminDashboardLayout,
@@ -69,6 +77,20 @@ export default function AdminDashboardPage() {
   const [reports, setReports] = useState<AdminReportItem[]>([]);
   const [feedbacks, setFeedbacks] = useState<AdminInspectionFeedbackItem[]>([]);
   const [logs, setLogs] = useState<ActivityLogItem[]>([]);
+
+  // In-Console Listing Detail & Inspection Modal State
+  const [selectedUnit, setSelectedUnit] = useState<MotorcycleListItem | null>(
+    null
+  );
+  const [selectedDetail, setSelectedDetail] = useState<MotorcycleDetail | null>(
+    null
+  );
+  const [selectedInspections, setSelectedInspections] = useState<
+    MotorcycleInspection[]
+  >([]);
+  const [detailLoading, setDetailLoading] = useState<boolean>(false);
+  const [rejectionNote, setRejectionNote] = useState<string>('');
+  const [moderatingModal, setModeratingModal] = useState<boolean>(false);
 
   // New Model Form State
   const [newBrand, setNewBrand] = useState('Honda');
@@ -116,34 +138,74 @@ export default function AdminDashboardPage() {
   }, [isAuthenticated, isAdmin, modFilter]);
 
   useEffect(() => {
-    if (!authLoading && !isAuthenticated) {
-      router.push('/login');
+    if (authLoading) return;
+    if (!isAuthenticated) {
+      router.replace('/login');
       return;
     }
-    if (isAuthenticated && isAdmin) {
-      loadAdminData();
-    } else if (!authLoading && isAuthenticated && !isAdmin) {
-      setLoading(false);
+    if (!isAdmin) {
+      router.replace('/garasi-saya');
+      return;
     }
+    loadAdminData();
   }, [authLoading, isAuthenticated, isAdmin, router, loadAdminData]);
+
+  const handleOpenDetailModal = async (unit: MotorcycleListItem) => {
+    setSelectedUnit(unit);
+    setSelectedDetail(null);
+    setSelectedInspections([]);
+    setRejectionNote('');
+    setDetailLoading(true);
+
+    try {
+      const [inspRes, detailRes] = await Promise.allSettled([
+        inspectionService.getByMotorcycle(unit.id),
+        unit.moderation_status === 'approved'
+          ? motorcycleService.getById(unit.id)
+          : Promise.resolve(null),
+      ]);
+
+      if (inspRes.status === 'fulfilled' && inspRes.value?.data) {
+        setSelectedInspections(inspRes.value.data);
+      }
+      if (detailRes.status === 'fulfilled' && detailRes.value?.data) {
+        setSelectedDetail(detailRes.value.data);
+      }
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const handleCloseDetailModal = () => {
+    setSelectedUnit(null);
+    setSelectedDetail(null);
+    setSelectedInspections([]);
+    setRejectionNote('');
+  };
 
   const handleModerate = async (
     id: number,
-    status: 'approved' | 'rejected'
+    status: 'approved' | 'rejected',
+    customRejectionReason?: string
   ) => {
     setBanner(null);
+    setModeratingModal(true);
     try {
       await adminService.moderateMotorcycle(id, {
         moderation_status: status,
         rejection_reason:
           status === 'rejected'
-            ? 'Data atau foto belum memenuhi standar verifikasi MotoLens.'
+            ? customRejectionReason?.trim() ||
+              'Data atau foto belum memenuhi standar verifikasi MotoLens.'
             : undefined,
       });
       setBanner({
         type: 'success',
         text: `Listing #${id} berhasil diubah status moderasinya menjadi "${status}". Notifikasi dikirim ke penjual.`,
       });
+      if (selectedUnit?.id === id) {
+        handleCloseDetailModal();
+      }
       loadAdminData();
     } catch (err) {
       setBanner({
@@ -153,6 +215,8 @@ export default function AdminDashboardPage() {
             ? err.message
             : 'Gagal memoderasi listing.',
       });
+    } finally {
+      setModeratingModal(false);
     }
   };
 
@@ -261,25 +325,13 @@ export default function AdminDashboardPage() {
     );
   }
 
-  if (!isAdmin) {
+  if (!isAuthenticated || !isAdmin) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
-        <div className="bg-slate-900 rounded-3xl border border-rose-900/60 p-8 text-center space-y-4 max-w-md shadow-2xl text-slate-100">
-          <ShieldAlert className="w-12 h-12 text-rose-500 mx-auto" />
-          <h1 className="text-xl font-extrabold text-white">
-            HTTP 403 — Akses Terbatas Administrator
-          </h1>
-          <p className="text-xs text-slate-400 leading-relaxed">
-            Halaman ini dilindungi oleh Spatie Role <code>admin</code>. Silakan
-            masuk menggunakan akun Administrator resmi untuk mengakses panel kontrol.
-          </p>
-          <Link
-            href="/"
-            className="inline-block px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition"
-          >
-            Kembali ke Katalog Publik
-          </Link>
-        </div>
+      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-6 text-slate-100">
+        <Loader2 className="w-10 h-10 text-rose-500 animate-spin mb-3" />
+        <p className="text-xs font-bold text-slate-400 tracking-wide uppercase">
+          Mengalihkan ke zona akses Anda...
+        </p>
       </div>
     );
   }
@@ -558,59 +610,92 @@ export default function AdminDashboardPage() {
                     key={unit.id}
                     className="bg-slate-950/80 rounded-2xl border border-slate-800 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
                   >
-                    <div className="space-y-1.5 min-w-0 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-black text-white">
-                          #{unit.id} — {unit.title}
-                        </span>
-                        <PriceBadge label={unit.price_label} />
-                        <span
-                          className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${
-                            unit.moderation_status === 'approved'
-                              ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                              : unit.moderation_status === 'pending'
-                              ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
-                              : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
-                          }`}
-                        >
-                          {unit.moderation_status}
-                        </span>
-                      </div>
+                    <div className="flex items-start gap-4 min-w-0 flex-1">
+                      {/* Thumbnail Foto Motor (termasuk hasil kamera Android) */}
+                      <button
+                        type="button"
+                        onClick={() => handleOpenDetailModal(unit)}
+                        className="relative w-24 h-20 rounded-xl overflow-hidden bg-slate-900 border border-slate-800 shrink-0 group focus:outline-none focus:ring-2 focus:ring-rose-500"
+                        title="Klik untuk inspeksi detail & foto"
+                      >
+                        {unit.main_image_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={unit.main_image_url}
+                            alt={unit.title}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-slate-600">
+                            <ImageIcon className="w-6 h-6" />
+                          </div>
+                        )}
+                        {(unit.is_camera_verified ||
+                          unit.source_type === 'android_camera') && (
+                          <span
+                            className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-emerald-600/90 text-[9px] font-black text-white inline-flex items-center gap-0.5"
+                            title="Foto Kamera Android Terverifikasi"
+                          >
+                            <Camera className="w-2.5 h-2.5" />
+                            <span>Android</span>
+                          </span>
+                        )}
+                      </button>
 
-                      <div className="text-xs text-slate-400 flex flex-wrap gap-x-4 gap-y-1">
-                        <span>
-                          Penjual: <strong className="text-slate-200">{unit.seller?.name || 'User'}</strong>
-                        </span>
-                        <span>
-                          Harga Penjual: <strong className="text-rose-400">{formatCurrency(unit.seller_price)}</strong>
-                        </span>
-                        <span>
-                          Prediksi AI: <strong className="text-indigo-400">{formatCurrency(unit.ml_predicted_price || 0)}</strong>
-                        </span>
-                        <span>
-                          Tahun: <strong className="text-slate-200">{unit.year}</strong>
-                        </span>
-                        <span>
-                          Odometer: <strong className="text-slate-200">{(unit.odometer_km || 0).toLocaleString('id-ID')} km</strong>
-                        </span>
-                      </div>
+                      <div className="space-y-1.5 min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs font-black text-white">
+                            #{unit.id} — {unit.title}
+                          </span>
+                          <PriceBadge label={unit.price_label} />
+                          <span
+                            className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${
+                              unit.moderation_status === 'approved'
+                                ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                                : unit.moderation_status === 'pending'
+                                ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+                                : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
+                            }`}
+                          >
+                            {unit.moderation_status}
+                          </span>
+                        </div>
 
-                      {(unit as unknown as { rejection_reason?: string }).rejection_reason && (
-                        <p className="text-[11px] text-rose-400 bg-rose-950/40 p-2 rounded-lg border border-rose-900/50">
-                          Alasan Ditolak: {(unit as unknown as { rejection_reason?: string }).rejection_reason}
-                        </p>
-                      )}
+                        <div className="text-xs text-slate-400 flex flex-wrap gap-x-4 gap-y-1">
+                          <span>
+                            Penjual: <strong className="text-slate-200">{unit.seller?.name || 'User'}</strong>
+                          </span>
+                          <span>
+                            Harga Penjual: <strong className="text-rose-400">{formatCurrency(unit.seller_price)}</strong>
+                          </span>
+                          <span>
+                            Prediksi AI: <strong className="text-indigo-400">{formatCurrency(unit.ml_predicted_price || 0)}</strong>
+                          </span>
+                          <span>
+                            Tahun: <strong className="text-slate-200">{unit.year}</strong>
+                          </span>
+                          <span>
+                            Odometer: <strong className="text-slate-200">{(unit.odometer_km || 0).toLocaleString('id-ID')} km</strong>
+                          </span>
+                        </div>
+
+                        {(unit as unknown as { rejection_reason?: string }).rejection_reason && (
+                          <p className="text-[11px] text-rose-400 bg-rose-950/40 p-2 rounded-lg border border-rose-900/50">
+                            Alasan Ditolak: {(unit as unknown as { rejection_reason?: string }).rejection_reason}
+                          </p>
+                        )}
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Link
-                        href={`/motorcycles/${unit.id}`}
-                        target="_blank"
-                        className="px-3 py-2 rounded-xl text-xs font-bold text-slate-300 bg-slate-900 hover:bg-slate-800 border border-slate-700 transition flex items-center gap-1.5"
+                    <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenDetailModal(unit)}
+                        className="px-3 py-2 rounded-xl text-xs font-bold text-slate-200 bg-slate-900 hover:bg-slate-800 border border-slate-700 transition flex items-center gap-1.5"
                       >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        <span>Pratinjau</span>
-                      </Link>
+                        <Eye className="w-3.5 h-3.5 text-indigo-400" />
+                        <span>Detail & Foto</span>
+                      </button>
 
                       {unit.moderation_status !== 'approved' && (
                         <button
@@ -1060,6 +1145,374 @@ export default function AdminDashboardPage() {
           </div>
         )}
       </div>
+
+      {/* ================================================================== */}
+      {/* IN-CONSOLE ADMIN LISTING & ANDROID CAMERA PHOTO DETAIL MODAL       */}
+      {/* ================================================================== */}
+      {selectedUnit && (() => {
+        const latestInspection = selectedInspections[0] ?? null;
+        const cert = selectedDetail?.inspection_certificate ?? null;
+        const rawImageUrl =
+          latestInspection?.raw_image_url ||
+          latestInspection?.raw_photo_url ||
+          cert?.raw_image_url ||
+          cert?.raw_photo_url ||
+          selectedUnit.main_image_url ||
+          null;
+        const annotatedImageUrl =
+          latestInspection?.annotated_image_url ||
+          latestInspection?.annotated_photo_url ||
+          cert?.annotated_image_url ||
+          cert?.annotated_photo_url ||
+          selectedUnit.main_image_url ||
+          null;
+        const detections =
+          latestInspection?.detections ??
+          latestInspection?.detections_json ??
+          cert?.detections ??
+          cert?.detections_json ??
+          [];
+        const imageWidth =
+          latestInspection?.image_width ?? cert?.image_width ?? 640;
+        const imageHeight =
+          latestInspection?.image_height ?? cert?.image_height ?? 640;
+        const sourceType =
+          latestInspection?.source_type ||
+          cert?.source_type ||
+          selectedUnit.source_type;
+        const verificationStatus =
+          latestInspection?.verification_status ||
+          cert?.verification_status ||
+          selectedUnit.verification_status;
+        const extraPhotos = selectedDetail?.photos ?? [];
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Detail Moderasi Listing #${selectedUnit.id}`}
+          >
+            <div className="relative w-full max-w-4xl max-h-[90vh] bg-slate-950 border border-slate-800 rounded-3xl shadow-2xl flex flex-col overflow-hidden text-slate-100">
+              {/* Modal Header */}
+              <div className="px-5 py-4 border-b border-slate-800 bg-slate-900/90 flex items-start justify-between gap-4">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="px-2 py-0.5 rounded-md bg-rose-600/20 border border-rose-500/40 text-rose-400 text-[10px] font-black uppercase tracking-wider">
+                      Inspeksi Moderasi #{selectedUnit.id}
+                    </span>
+                    <span
+                      className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${
+                        selectedUnit.moderation_status === 'approved'
+                          ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                          : selectedUnit.moderation_status === 'pending'
+                          ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+                          : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
+                      }`}
+                    >
+                      {selectedUnit.moderation_status}
+                    </span>
+                    <PriceBadge label={selectedUnit.price_label} />
+                    <ConditionBadge grade={selectedUnit.condition_grade} />
+                  </div>
+                  <h2 className="text-base sm:text-lg font-black text-white truncate">
+                    {selectedUnit.title}
+                  </h2>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleCloseDetailModal}
+                  className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition shrink-0"
+                  aria-label="Tutup modal detail"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Modal Scrollable Body */}
+              <div className="flex-1 overflow-y-auto p-5 space-y-5">
+                {/* Verification & Source Strip */}
+                <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-900 border border-slate-800">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <VerificationBadge
+                      isCameraVerified={
+                        selectedUnit.is_camera_verified ||
+                        sourceType === 'android_camera'
+                      }
+                      sourceType={sourceType}
+                    />
+                    {verificationStatus && (
+                      <span className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-bold uppercase text-slate-300">
+                        Status: {verificationStatus}
+                      </span>
+                    )}
+                    {(latestInspection?.certificate_number ||
+                      cert?.certificate_number) && (
+                      <span className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-mono text-indigo-300">
+                        {latestInspection?.certificate_number ||
+                          cert?.certificate_number}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    Dibuat: {formatDateTimeWita(selectedUnit.created_at)}
+                  </div>
+                </div>
+
+                {/* Photo & YOLOv8 Bounding Box Viewer */}
+                {detailLoading ? (
+                  <div className="rounded-2xl bg-slate-900 border border-slate-800 p-10 flex flex-col items-center justify-center gap-2">
+                    <Loader2 className="w-7 h-7 text-rose-500 animate-spin" />
+                    <p className="text-xs text-slate-400">
+                      Memuat foto kamera & sertifikat deteksi YOLOv8...
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <BoundingBoxViewer
+                      rawImageUrl={rawImageUrl}
+                      annotatedImageUrl={annotatedImageUrl}
+                      fallbackImageUrl={selectedUnit.main_image_url}
+                      imageWidth={imageWidth}
+                      imageHeight={imageHeight}
+                      detections={detections}
+                      title={`Foto & Deteksi AI — Unit #${selectedUnit.id}`}
+                    />
+
+                    {/* Extra Gallery Photos (if available) */}
+                    {extraPhotos.length > 1 && (
+                      <div className="p-3.5 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                          Galeri Foto Terlampir ({extraPhotos.length})
+                        </p>
+                        <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                          {extraPhotos.map((photo) => (
+                            <div
+                              key={photo.id}
+                              className="relative aspect-[4/3] rounded-xl overflow-hidden border border-slate-800 bg-slate-950"
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={photo.url}
+                                alt={photo.angle || photo.collection}
+                                className="w-full h-full object-cover"
+                              />
+                              <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/75 text-[9px] font-bold text-slate-200">
+                                {photo.is_main
+                                  ? 'Utama'
+                                  : photo.angle || photo.damage_class || 'Foto'}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Vehicle Specs & Valuation Grid */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Specs & Seller Card */}
+                  <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3 text-xs">
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
+                      Spesifikasi & Penjual
+                    </h3>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                        <span className="text-[10px] text-slate-500 block">
+                          Merek & Model
+                        </span>
+                        <span className="font-bold text-white">
+                          {selectedUnit.brand} {selectedUnit.model_name}
+                        </span>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                        <span className="text-[10px] text-slate-500 block">
+                          Tahun & Mesin
+                        </span>
+                        <span className="font-bold text-white">
+                          {selectedUnit.year} • {selectedUnit.engine_cc}cc
+                        </span>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                        <span className="text-[10px] text-slate-500 flex items-center gap-1">
+                          <Gauge className="w-3 h-3" /> Odometer
+                        </span>
+                        <span className="font-bold text-white">
+                          {(selectedUnit.odometer_km || 0).toLocaleString('id-ID')}{' '}
+                          km
+                        </span>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                        <span className="text-[10px] text-slate-500 block">
+                          Status Pajak
+                        </span>
+                        <span className="font-bold text-white uppercase">
+                          {selectedUnit.tax_status === 'active'
+                            ? 'Pajak Hidup'
+                            : 'Pajak Mati'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-800 space-y-1.5 text-slate-300">
+                      <p className="flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                        <span>{selectedUnit.location_address || 'Bali'}</span>
+                      </p>
+                      <p className="flex items-center gap-1.5">
+                        <UserIcon className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                        <span>
+                          Penjual:{' '}
+                          <strong className="text-white">
+                            {selectedUnit.seller?.name || 'User'}
+                          </strong>
+                        </span>
+                      </p>
+                      {selectedUnit.seller?.phone_whatsapp && (
+                        <p className="flex items-center gap-1.5">
+                          <Phone className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                          <span>{selectedUnit.seller.phone_whatsapp}</span>
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Valuation & Damage Summary Card */}
+                  <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3 text-xs">
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
+                      Valuasi AI & Ringkasan Kerusakan
+                    </h3>
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                        <span className="text-slate-400">Harga Jual Penjual</span>
+                        <span className="font-black text-rose-400 text-sm">
+                          {formatCurrency(selectedUnit.seller_price)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                        <span className="text-slate-400">
+                          Harga Depresiasi Dasar
+                        </span>
+                        <span className="font-bold text-slate-200">
+                          {formatCurrency(
+                            selectedUnit.base_depreciated_price || 0
+                          )}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                        <span className="text-slate-400">
+                          Estimasi Wajar AI (ML)
+                        </span>
+                        <span className="font-black text-indigo-400 text-sm">
+                          {formatCurrency(selectedUnit.ml_predicted_price || 0)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-800 space-y-2">
+                      <span className="text-[11px] font-bold text-slate-400 block">
+                        Temuan Kerusakan Visual (Penalti:{' '}
+                        {selectedUnit.inspection_summary
+                          ?.damage_penalty_percent ?? 0}
+                        %)
+                      </span>
+                      <DamageSummaryPills
+                        scratch={
+                          selectedUnit.inspection_summary?.scratch_count ?? 0
+                        }
+                        dent={
+                          selectedUnit.inspection_summary?.dent_count ?? 0
+                        }
+                        accident={
+                          selectedUnit.inspection_summary?.accident_count ?? 0
+                        }
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {selectedDetail?.description && (
+                  <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-1.5 text-xs">
+                    <h3 className="font-extrabold uppercase tracking-wider text-slate-400">
+                      Deskripsi Penjual
+                    </h3>
+                    <p className="text-slate-300 leading-relaxed whitespace-pre-line">
+                      {selectedDetail.description}
+                    </p>
+                  </div>
+                )}
+
+                {/* Optional Rejection Reason Input */}
+                {selectedUnit.moderation_status !== 'rejected' && (
+                  <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-2 text-xs">
+                    <label
+                      htmlFor="admin-rejection-note"
+                      className="block font-bold text-slate-300"
+                    >
+                      Catatan Penolakan (opsional jika menolak listing)
+                    </label>
+                    <input
+                      id="admin-rejection-note"
+                      type="text"
+                      value={rejectionNote}
+                      onChange={(e) => setRejectionNote(e.target.value)}
+                      placeholder="Contoh: Foto bodi samping buram atau indikasi ketidaksesuaian odometer..."
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Modal Footer Moderation Actions */}
+              <div className="px-5 py-4 border-t border-slate-800 bg-slate-900/90 flex flex-wrap items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={handleCloseDetailModal}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-300 bg-slate-800 hover:bg-slate-700 transition"
+                >
+                  Tutup Panel
+                </button>
+
+                <div className="flex items-center gap-2">
+                  {selectedUnit.moderation_status !== 'rejected' && (
+                    <button
+                      type="button"
+                      disabled={moderatingModal}
+                      onClick={() =>
+                        handleModerate(
+                          selectedUnit.id,
+                          'rejected',
+                          rejectionNote
+                        )
+                      }
+                      className="px-4 py-2 rounded-xl text-xs font-bold text-rose-300 bg-rose-950/60 hover:bg-rose-900/80 border border-rose-800 transition flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>Tolak Listing</span>
+                    </button>
+                  )}
+
+                  {selectedUnit.moderation_status !== 'approved' && (
+                    <button
+                      type="button"
+                      disabled={moderatingModal}
+                      onClick={() =>
+                        handleModerate(selectedUnit.id, 'approved')
+                      }
+                      className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Setujui Listing</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </AdminDashboardLayout>
   );
 }

@@ -26,7 +26,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (!authLoading && isAuthenticated) {
-      router.replace(isAdmin ? '/admin' : '/');
+      router.replace(isAdmin ? '/admin' : '/garasi-saya');
     }
   }, [authLoading, isAuthenticated, isAdmin, router]);
 
@@ -40,7 +40,7 @@ export default function LoginPage() {
       if (isAdminUser(loggedInUser)) {
         router.replace('/admin');
       } else {
-        router.replace('/');
+        router.replace('/garasi-saya');
       }
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -70,7 +70,7 @@ export default function LoginPage() {
       if (isAdminUser(loggedInUser)) {
         router.replace('/admin');
       } else {
-        router.replace('/');
+        router.replace('/garasi-saya');
       }
     } catch (err) {
       if (err instanceof ApiClientError) {

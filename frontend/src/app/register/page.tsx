@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -17,7 +17,18 @@ import { ApiClientError } from '@/services/apiClient';
 
 export default function RegisterPage() {
   const router = useRouter();
-  const { register } = useAuth();
+  const {
+    register,
+    isAuthenticated,
+    isAdmin,
+    isLoading: authLoading,
+  } = useAuth();
+
+  useEffect(() => {
+    if (!authLoading && isAuthenticated) {
+      router.replace(isAdmin ? '/admin' : '/garasi-saya');
+    }
+  }, [authLoading, isAuthenticated, isAdmin, router]);
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -45,7 +56,7 @@ export default function RegisterPage() {
         password,
         password_confirmation: passwordConfirmation,
       });
-      router.push('/garasi-saya');
+      router.replace('/garasi-saya');
     } catch (err) {
       if (err instanceof ApiClientError) {
         const firstFieldErr = err.errors

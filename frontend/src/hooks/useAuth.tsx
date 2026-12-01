@@ -83,9 +83,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(async () => {
-    await authService.logout();
-    setToken(null);
-    setUser(null);
+    try {
+      await authService.logout();
+    } catch {
+      // Tetap bersihkan sesi lokal jika request logout gagal atau token kedaluwarsa
+    } finally {
+      setToken(null);
+      setUser(null);
+    }
   }, []);
 
   const isAuthenticated = Boolean(user && token);
