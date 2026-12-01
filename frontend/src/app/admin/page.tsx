@@ -63,7 +63,8 @@ export default function AdminDashboardPage() {
   const [dashboard, setDashboard] = useState<AdminDashboardData | null>(null);
   const [metrics, setMetrics] = useState<AdminInspectionMetrics | null>(null);
   const [motorcycles, setMotorcycles] = useState<MotorcycleListItem[]>([]);
-  const [modFilter, setModFilter] = useState<string>('');
+  const [motorcyclesTotal, setMotorcyclesTotal] = useState<number>(0);
+  const [modFilter, setModFilter] = useState<string>('pending');
   const [models, setModels] = useState<MotorcycleModelRef[]>([]);
   const [reports, setReports] = useState<AdminReportItem[]>([]);
   const [feedbacks, setFeedbacks] = useState<AdminInspectionFeedbackItem[]>([]);
@@ -85,15 +86,18 @@ export default function AdminDashboardPage() {
         await Promise.all([
           adminService.getDashboard(),
           adminService.getInspectionMetrics(),
-          adminService.getMotorcycles(modFilter || undefined, 1, 30),
+          adminService.getMotorcycles(modFilter || undefined, 1, 50),
           motorcycleService.getModels(),
-          adminService.getReports(undefined, 1, 30),
-          adminService.getInspectionFeedbacks(undefined, 1, 30),
+          adminService.getReports(undefined, 1, 50),
+          adminService.getInspectionFeedbacks(undefined, 1, 50),
           adminService.getActivityLogs(1, 30),
         ]);
       setDashboard(dashRes.data);
       setMetrics(metRes.data);
       setMotorcycles(modRes.data || []);
+      setMotorcyclesTotal(
+        Number(modRes.meta?.total ?? (modRes.data ? modRes.data.length : 0))
+      );
       setModels(modelRes.data || []);
       setReports(repRes.data || []);
       setFeedbacks(fbRes.data || []);
@@ -280,9 +284,8 @@ export default function AdminDashboardPage() {
     );
   }
 
-  const pendingModerationCount = motorcycles.filter(
-    (m) => m.moderation_status === 'pending'
-  ).length;
+  // Single Source of Truth dari GET /api/v1/admin/dashboard (selaras dengan total antrean moderasi)
+  const pendingModerationCount = dashboard?.overview?.pending_moderation ?? 0;
   const pendingReportsCount = reports.filter(
     (r) => r.status === 'open'
   ).length;
@@ -477,7 +480,10 @@ export default function AdminDashboardPage() {
 
                 <div className="pt-2">
                   <button
-                    onClick={() => setActiveTab('moderation')}
+                    onClick={() => {
+                      setModFilter('pending');
+                      setActiveTab('moderation');
+                    }}
                     className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition flex items-center justify-center gap-2"
                   >
                     <Shield className="w-4 h-4" />
@@ -497,7 +503,7 @@ export default function AdminDashboardPage() {
             <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-950/80 p-4 rounded-2xl border border-slate-800">
               <div>
                 <h2 className="text-sm font-extrabold text-white">
-                  Daftar Pengajuan Listing Motor ({motorcycles.length})
+                  Daftar Pengajuan Listing Motor ({motorcyclesTotal})
                 </h2>
                 <p className="text-xs text-slate-400">
                   Tinjau data unit, kepatuhan harga, dan hasil deteksi baret/penyok sebelum terbit

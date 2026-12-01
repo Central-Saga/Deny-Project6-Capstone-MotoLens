@@ -46,4 +46,4 @@ RUN composer dump-autoload --optimize \
 
 EXPOSE 8000
 
-CMD ["sh", "-c", "php artisan storage:link --force 2>/dev/null || true; php artisan migrate --force || true; php artisan serve --host=0.0.0.0 --port=8000"]
+CMD ["sh", "-c", "rm -rf public/storage && php artisan storage:link && (php artisan migrate --force || true) && php artisan serve --host=0.0.0.0 --port=8000"]
