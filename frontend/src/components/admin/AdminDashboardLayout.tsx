@@ -1,21 +1,16 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  Activity,
   AlertOctagon,
   BarChart3,
-  CheckCircle2,
   Cpu,
   Database,
-  ExternalLink,
   FileText,
   LogOut,
   Menu,
   MessageSquareWarning,
-  ShieldAlert,
   ShieldCheck,
   Sparkles,
   X,
@@ -48,7 +43,7 @@ export function AdminDashboardLayout({
   pendingReportsCount = 0,
 }: AdminDashboardLayoutProps) {
   const router = useRouter();
-  const { user, isAdmin, logout } = useAuth();
+  const { user, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const menuItems = [
@@ -95,7 +90,7 @@ export function AdminDashboardLayout({
 
   const handleLogout = async () => {
     await logout();
-    router.push('/login');
+    router.replace('/login');
   };
 
   const getActiveTabTitle = () => {
@@ -111,7 +106,11 @@ export function AdminDashboardLayout({
       <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 z-40 bg-slate-950 border-r border-slate-800">
         {/* Brand Header */}
         <div className="h-16 flex items-center justify-between px-6 border-b border-slate-800/80 bg-slate-950/80">
-          <Link href="/" className="flex items-center gap-2 group">
+          <button
+            type="button"
+            onClick={() => onTabChange('overview')}
+            className="flex items-center gap-2 group text-left"
+          >
             <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-rose-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-rose-900/40">
               <Sparkles className="w-4 h-4" />
             </div>
@@ -123,7 +122,7 @@ export function AdminDashboardLayout({
                 Admin Console
               </span>
             </div>
-          </Link>
+          </button>
         </div>
 
         {/* Admin Card Mini */}
@@ -187,14 +186,6 @@ export function AdminDashboardLayout({
 
         {/* Bottom Actions */}
         <div className="p-3 border-t border-slate-800/80 bg-slate-950/60 space-y-1">
-          <Link
-            href="/"
-            className="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-900 transition"
-          >
-            <ExternalLink className="w-4 h-4 text-slate-500" />
-            <span>Ke Halaman Publik (/)</span>
-          </Link>
-
           <button
             onClick={handleLogout}
             className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold text-rose-400 hover:text-rose-300 hover:bg-rose-950/30 transition text-left"
@@ -262,14 +253,6 @@ export function AdminDashboardLayout({
             </nav>
 
             <div className="p-3 border-t border-slate-800 space-y-1">
-              <Link
-                href="/"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white"
-              >
-                <ExternalLink className="w-4 h-4" />
-                <span>Ke Halaman Publik (/)</span>
-              </Link>
               <button
                 onClick={handleLogout}
                 className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold text-rose-400 hover:bg-rose-950/30"

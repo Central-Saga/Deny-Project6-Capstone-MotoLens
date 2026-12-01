@@ -50,7 +50,7 @@ type GarageTab =
 function GarageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const { isAuthenticated, isAdmin, isLoading: authLoading } = useAuth();
 
   const urlTab = (searchParams.get('tab') as GarageTab) || 'overview';
   const [activeTab, setActiveTab] = useState<GarageTab>(urlTab);
@@ -81,7 +81,7 @@ function GarageContent() {
   const [savingEdit, setSavingEdit] = useState<boolean>(false);
 
   const loadAllData = useCallback(async () => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || isAdmin) return;
     setLoading(true);
     try {
       const [myRes, sellInqRes, buyInqRes, favRes] = await Promise.all([
@@ -99,17 +99,20 @@ function GarageContent() {
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, isAdmin]);
 
   useEffect(() => {
-    if (!authLoading && !isAuthenticated) {
-      router.push('/login');
+    if (authLoading) return;
+    if (!isAuthenticated) {
+      router.replace('/login');
       return;
     }
-    if (isAuthenticated) {
-      loadAllData();
+    if (isAdmin) {
+      router.replace('/admin');
+      return;
     }
-  }, [authLoading, isAuthenticated, router, loadAllData]);
+    loadAllData();
+  }, [authLoading, isAuthenticated, isAdmin, router, loadAllData]);
 
   const handleOpenEdit = (unit: MotorcycleListItem) => {
     setEditingUnit(unit);

@@ -3,13 +3,13 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Bike, Scale, ScanLine, Warehouse, Shield } from 'lucide-react';
+import { Bike, Scale, ScanLine, Warehouse } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useCompare } from '@/hooks/useCompare';
 
 export function MobileBottomNav() {
   const pathname = usePathname();
-  const { isAuthenticated, isAdmin } = useAuth();
+  const { isAuthenticated } = useAuth();
   const { items } = useCompare();
 
   return (
@@ -62,18 +62,6 @@ export function MobileBottomNav() {
         <Warehouse className="w-5 h-5" />
         <span>{isAuthenticated ? 'Garasi' : 'Masuk'}</span>
       </Link>
-
-      {isAdmin && (
-        <Link
-          href="/admin"
-          className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-[11px] font-bold ${
-            pathname.startsWith('/admin') ? 'text-amber-400' : 'text-zinc-400'
-          }`}
-        >
-          <Shield className="w-5 h-5" />
-          <span>Admin</span>
-        </Link>
-      )}
     </nav>
   );
 }

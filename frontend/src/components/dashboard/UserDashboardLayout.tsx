@@ -13,8 +13,8 @@ import {
   LogOut,
   Menu,
   PlusCircle,
-  ShieldCheck,
-  Sparkles,
+  Scale,
+  ScanLine,
   User as UserIcon,
   X,
 } from 'lucide-react';
@@ -29,7 +29,7 @@ export function UserDashboardLayout({ children }: UserDashboardLayoutProps) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { user, isAdmin, logout } = useAuth();
+  const { user, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const currentTab = searchParams.get('tab') || 'overview';
@@ -83,7 +83,7 @@ export function UserDashboardLayout({ children }: UserDashboardLayoutProps) {
 
   const handleLogout = async () => {
     await logout();
-    router.push('/login');
+    router.replace('/login');
   };
 
   const getActiveTitle = () => {
@@ -175,40 +175,44 @@ export function UserDashboardLayout({ children }: UserDashboardLayoutProps) {
               </Link>
             );
           })}
-
-          {isAdmin && (
-            <div className="pt-3 mt-3 border-t border-slate-100">
-              <span className="px-3 text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                Akses Khusus
-              </span>
-              <Link
-                href="/admin"
-                className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold text-zinc-900 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition"
-              >
-                <ShieldCheck className="w-4 h-4 shrink-0 text-amber-600" />
-                <span>Admin Backoffice</span>
-              </Link>
-            </div>
-          )}
         </nav>
 
-        {/* Bottom Actions (Katalog & Logout) */}
+        {/* Bottom Actions (Navigasi Showroom Member & Logout) */}
         <div className="p-3 border-t border-slate-100 space-y-1 bg-slate-50/50">
+          <span className="px-3 text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+            Showroom Member
+          </span>
           <Link
             href="/"
             className="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:text-red-600 hover:bg-slate-100 transition"
           >
             <Compass className="w-4 h-4 text-slate-400" />
-            <span>Lihat Katalog Publik</span>
+            <span>Katalog Showroom</span>
+          </Link>
+          <Link
+            href="/compare"
+            className="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:text-red-600 hover:bg-slate-100 transition"
+          >
+            <Scale className="w-4 h-4 text-slate-400" />
+            <span>Komparasi Motor</span>
+          </Link>
+          <Link
+            href="/inspect-simulator"
+            className="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:text-red-600 hover:bg-slate-100 transition"
+          >
+            <ScanLine className="w-4 h-4 text-slate-400" />
+            <span>Simulasi Inspeksi AI</span>
           </Link>
 
-          <button
-            onClick={handleLogout}
-            className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50 transition"
-          >
-            <LogOut className="w-4 h-4 text-red-500" />
-            <span>Keluar (Logout)</span>
-          </button>
+          <div className="pt-1 mt-1 border-t border-slate-200/70">
+            <button
+              onClick={handleLogout}
+              className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50 transition"
+            >
+              <LogOut className="w-4 h-4 text-red-500" />
+              <span>Keluar (Logout)</span>
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -268,19 +272,6 @@ export function UserDashboardLayout({ children }: UserDashboardLayoutProps) {
                   </Link>
                 );
               })}
-
-              {isAdmin && (
-                <div className="pt-2 border-t border-slate-100">
-                  <Link
-                    href="/admin"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold text-amber-800 bg-amber-50"
-                  >
-                    <ShieldCheck className="w-4 h-4 text-amber-600" />
-                    <span>Admin Backoffice</span>
-                  </Link>
-                </div>
-              )}
             </nav>
 
             <div className="p-3 border-t border-slate-100 space-y-1">
@@ -290,7 +281,23 @@ export function UserDashboardLayout({ children }: UserDashboardLayoutProps) {
                 className="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold text-slate-600"
               >
                 <Compass className="w-4 h-4" />
-                <span>Lihat Katalog Publik</span>
+                <span>Katalog Showroom</span>
+              </Link>
+              <Link
+                href="/compare"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold text-slate-600"
+              >
+                <Scale className="w-4 h-4" />
+                <span>Komparasi Motor</span>
+              </Link>
+              <Link
+                href="/inspect-simulator"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold text-slate-600"
+              >
+                <ScanLine className="w-4 h-4" />
+                <span>Simulasi Inspeksi AI</span>
               </Link>
               <button
                 onClick={handleLogout}
@@ -342,7 +349,7 @@ export function UserDashboardLayout({ children }: UserDashboardLayoutProps) {
                   {user?.name || 'Member'}
                 </span>
                 <span className="block text-[10px] text-red-600 font-bold uppercase leading-none">
-                  {isAdmin ? 'Admin & Member' : 'Member Terdaftar'}
+                  Member Terdaftar
                 </span>
               </div>
             </div>

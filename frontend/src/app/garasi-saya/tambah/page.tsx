@@ -18,7 +18,7 @@ import { formatCurrency } from '@/utils/formatters';
 function PublishListingContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const { isAuthenticated, isAdmin, isLoading: authLoading } = useAuth();
 
   const paramInspectionId = searchParams.get('inspection_id') || '';
   const paramSuggestedPrice = searchParams.get('suggested_price') || '';
@@ -34,10 +34,13 @@ function PublishListingContent() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!authLoading && !isAuthenticated) {
-      router.push('/login');
+    if (authLoading) return;
+    if (!isAuthenticated) {
+      router.replace('/login');
+    } else if (isAdmin) {
+      router.replace('/admin');
     }
-  }, [authLoading, isAuthenticated, router]);
+  }, [authLoading, isAuthenticated, isAdmin, router]);
 
   const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();

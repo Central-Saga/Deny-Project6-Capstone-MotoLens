@@ -5,9 +5,7 @@ import Link from 'next/link';
 import {
   Search,
   SlidersHorizontal,
-  Sparkles,
   ScanLine,
-  ShieldCheck,
   RotateCcw,
   ChevronLeft,
   ChevronRight,
@@ -18,6 +16,9 @@ import {
   Plus,
   CheckCircle2,
   Cpu,
+  LogIn,
+  UserPlus,
+  Warehouse,
 } from 'lucide-react';
 import type {
   CatalogFilterParams,
@@ -25,6 +26,7 @@ import type {
   MotorcycleModelRef,
 } from '@/types/motorcycle';
 import { motorcycleService } from '@/services/motorcycleService';
+import { useAuth } from '@/hooks/useAuth';
 import { MotorcycleCard } from '@/components/features/MotorcycleCard';
 import {
   EmptyState,
@@ -85,6 +87,7 @@ const CUSTOMER_TESTIMONIALS = [
 ];
 
 export default function CatalogHomePage() {
+  const { isAuthenticated, isAdmin, isLoading: authLoading } = useAuth();
   const [motorcycles, setMotorcycles] = useState<MotorcycleListItem[]>([]);
   const [models, setModels] = useState<MotorcycleModelRef[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -192,207 +195,256 @@ export default function CatalogHomePage() {
     ? models.filter((m) => m.brand.toLowerCase() === brand.toLowerCase())
     : models;
 
+  // Admin diarahkan ketat ke /admin oleh AppShell
+  if (!authLoading && isAuthenticated && isAdmin) {
+    return null;
+  }
+
+  // Zona Tamu menampilkan Landing Page promosi; Zona Member menampilkan Katalog Member yang bersih
+  const showGuestLanding = !isAuthenticated;
+
   return (
     <div className="bg-slate-50 pb-16">
       {/* ============================================================== */}
-      {/* A. DARK AUTOMOTIVE HERO BANNER (Meteors Dealership Style)      */}
+      {/* A. DARK AUTOMOTIVE HERO BANNER (Guest Landing Page Only)       */}
       {/* ============================================================== */}
-      <section className="relative overflow-hidden bg-zinc-950 text-white pt-12 pb-24 lg:pt-16 lg:pb-28 border-b border-zinc-800">
-        {/* Sporty Crimson Red Ambient Glow & Carbon Grid */}
-        <div className="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-red-600/20 blur-3xl pointer-events-none" />
-        <div className="absolute top-1/2 right-0 w-[450px] h-[450px] rounded-full bg-red-600/15 blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 inset-x-0 h-1 bg-gradient-to-r from-transparent via-red-600 to-transparent opacity-80" />
+      {showGuestLanding && (
+        <section
+          data-testid="guest-hero-banner"
+          className="relative overflow-hidden bg-zinc-950 text-white pt-12 pb-24 lg:pt-16 lg:pb-28 border-b border-zinc-800"
+        >
+          {/* Sporty Crimson Red Ambient Glow & Carbon Grid */}
+          <div className="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-red-600/20 blur-3xl pointer-events-none" />
+          <div className="absolute top-1/2 right-0 w-[450px] h-[450px] rounded-full bg-red-600/15 blur-3xl pointer-events-none" />
+          <div className="absolute bottom-0 inset-x-0 h-1 bg-gradient-to-r from-transparent via-red-600 to-transparent opacity-80" />
 
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-            {/* Left Copywriting & CTAs */}
-            <div className="lg:col-span-7 space-y-6">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-red-600/15 border border-red-500/30 text-red-400 text-xs font-extrabold uppercase tracking-wider">
-                <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
-                <span>AI Automotive Showroom Bali • YOLOv8n ONNX</span>
-              </div>
-
-              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight leading-[1.12] text-white">
-                Pilih Motor Bekas Impianmu Secara Online dengan{' '}
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-red-500 via-rose-500 to-amber-400">
-                  Transparansi AI
-                </span>
-              </h1>
-
-              <p className="text-sm sm:text-base text-zinc-300 max-w-2xl leading-relaxed">
-                Showroom jual beli motor bekas pertama di Bali yang dilengkapi
-                sertifikat deteksi visual bodi luar (<em>Scratch</em>,{' '}
-                <em>Dent</em>, <em>Accident</em>) serta kalkulasi depresiasi
-                harga yang terbuka dan dapat dipertanggungjawabkan.
-              </p>
-
-              {/* Main CTA Buttons */}
-              <div className="flex flex-wrap items-center gap-3.5 pt-2">
-                <Link
-                  href="/inspect-simulator"
-                  className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-black uppercase tracking-wide shadow-lg shadow-red-600/30 transition-all hover:-translate-y-0.5"
-                >
-                  <ScanLine className="w-4 h-4" />
-                  <span>Coba Simulasi Inspeksi AI</span>
-                </Link>
-
-                <Link
-                  href="/garasi-saya/tambah"
-                  className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-white text-sm font-bold transition-all"
-                >
-                  <Plus className="w-4 h-4 text-red-500" />
-                  <span>Jual Motor Anda</span>
-                </Link>
-              </div>
-
-              {/* Quick Trust Metrics */}
-              <div className="pt-4 grid grid-cols-3 gap-4 max-w-lg border-t border-zinc-800/80">
-                <div>
-                  <p className="text-xl sm:text-2xl font-black text-white">
-                    84.34%
-                  </p>
-                  <p className="text-[11px] text-zinc-400 font-medium">
-                    Akurasi mAP@50 YOLOv8
-                  </p>
+          <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+              {/* Left Copywriting & CTAs */}
+              <div className="lg:col-span-7 space-y-6">
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-red-600/15 border border-red-500/30 text-red-400 text-xs font-extrabold uppercase tracking-wider">
+                  <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
+                  <span>AI Automotive Showroom Bali • YOLOv8n ONNX</span>
                 </div>
-                <div>
-                  <p className="text-xl sm:text-2xl font-black text-red-500">
-                    3 Kelas
-                  </p>
-                  <p className="text-[11px] text-zinc-400 font-medium">
-                    Scratch, Dent & Accident
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xl sm:text-2xl font-black text-emerald-400">
-                    100%
-                  </p>
-                  <p className="text-[11px] text-zinc-400 font-medium">
-                    Rincian Harga Transparan
-                  </p>
-                </div>
-              </div>
-            </div>
 
-            {/* Right Automotive Showroom Visual Showcase */}
-            <div className="lg:col-span-5">
-              <div className="relative rounded-3xl bg-gradient-to-b from-zinc-900 to-zinc-950 border border-zinc-800 p-4 shadow-2xl">
-                <div className="relative h-64 sm:h-72 rounded-2xl overflow-hidden bg-zinc-950">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="https://images.unsplash.com/photo-1558981806-ec527fa84c39?auto=format&fit=crop&w=1000&q=85"
-                    alt="Showroom Motor MotoLens"
-                    className="w-full h-full object-cover opacity-90"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-transparent to-black/40" />
+                <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight leading-[1.12] text-white">
+                  Pilih Motor Bekas Impianmu Secara Online dengan{' '}
+                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-red-500 via-rose-500 to-amber-400">
+                    Transparansi AI
+                  </span>
+                </h1>
 
-                  {/* Simulated AI Bounding Box Overlay */}
-                  <div className="absolute top-4 left-4 inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-zinc-950/90 backdrop-blur-md border border-zinc-700 text-[11px] font-bold text-white">
-                    <Cpu className="w-3.5 h-3.5 text-red-500" />
-                    <span>YOLOv8n ONNX Live Scanner</span>
+                <p className="text-sm sm:text-base text-zinc-300 max-w-2xl leading-relaxed">
+                  Showroom jual beli motor bekas pertama di Bali yang dilengkapi
+                  sertifikat deteksi visual bodi luar (<em>Scratch</em>,{' '}
+                  <em>Dent</em>, <em>Accident</em>) serta kalkulasi depresiasi
+                  harga yang terbuka dan dapat dipertanggungjawabkan.
+                </p>
+
+                {/* Main CTA Buttons (Masuk / Daftar + Simulasi AI) */}
+                <div className="flex flex-wrap items-center gap-3 pt-2">
+                  <Link
+                    href="/register"
+                    className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-black uppercase tracking-wide shadow-lg shadow-red-600/30 transition-all hover:-translate-y-0.5"
+                  >
+                    <UserPlus className="w-4 h-4" />
+                    <span>Daftar Gratis</span>
+                  </Link>
+
+                  <Link
+                    href="/login"
+                    className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl bg-white text-zinc-950 hover:bg-zinc-100 text-sm font-extrabold transition-all"
+                  >
+                    <LogIn className="w-4 h-4 text-red-600" />
+                    <span>Masuk</span>
+                  </Link>
+
+                  <Link
+                    href="/inspect-simulator"
+                    className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-white text-sm font-bold transition-all"
+                  >
+                    <ScanLine className="w-4 h-4 text-red-500" />
+                    <span>Coba Simulasi Inspeksi AI</span>
+                  </Link>
+                </div>
+
+                {/* Quick Trust Metrics */}
+                <div className="pt-4 grid grid-cols-3 gap-4 max-w-lg border-t border-zinc-800/80">
+                  <div>
+                    <p className="text-xl sm:text-2xl font-black text-white">
+                      84.34%
+                    </p>
+                    <p className="text-[11px] text-zinc-400 font-medium">
+                      Akurasi mAP@50 YOLOv8
+                    </p>
                   </div>
-
-                  <div className="absolute top-1/3 right-8 border-2 border-amber-400 bg-amber-400/10 rounded-lg px-2.5 py-1 backdrop-blur-[1px]">
-                    <span className="text-[10px] font-black uppercase bg-amber-400 text-zinc-950 px-1.5 py-0.5 rounded">
-                      Scratch 0.89
-                    </span>
+                  <div>
+                    <p className="text-xl sm:text-2xl font-black text-red-500">
+                      3 Kelas
+                    </p>
+                    <p className="text-[11px] text-zinc-400 font-medium">
+                      Scratch, Dent & Accident
+                    </p>
                   </div>
+                  <div>
+                    <p className="text-xl sm:text-2xl font-black text-emerald-400">
+                      100%
+                    </p>
+                    <p className="text-[11px] text-zinc-400 font-medium">
+                      Rincian Harga Transparan
+                    </p>
+                  </div>
+                </div>
+              </div>
 
-                  {/* Bottom HUD Info */}
-                  <div className="absolute bottom-3 inset-x-3 bg-zinc-950/90 backdrop-blur-md border border-zinc-800 rounded-xl p-3 flex items-center justify-between">
-                    <div>
-                      <p className="text-[10px] font-bold uppercase text-red-400">
-                        Sertifikat Inspeksi AI
-                      </p>
-                      <p className="text-xs font-extrabold text-white">
-                        Grade A (Mulus) • Good Deal
-                      </p>
+              {/* Right Automotive Showroom Visual Showcase */}
+              <div className="lg:col-span-5">
+                <div className="relative rounded-3xl bg-gradient-to-b from-zinc-900 to-zinc-950 border border-zinc-800 p-4 shadow-2xl">
+                  <div className="relative h-64 sm:h-72 rounded-2xl overflow-hidden bg-zinc-950">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="https://images.unsplash.com/photo-1558981806-ec527fa84c39?auto=format&fit=crop&w=1000&q=85"
+                      alt="Showroom Motor MotoLens"
+                      className="w-full h-full object-cover opacity-90"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-transparent to-black/40" />
+
+                    {/* Simulated AI Bounding Box Overlay */}
+                    <div className="absolute top-4 left-4 inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-zinc-950/90 backdrop-blur-md border border-zinc-700 text-[11px] font-bold text-white">
+                      <Cpu className="w-3.5 h-3.5 text-red-500" />
+                      <span>YOLOv8n ONNX Live Scanner</span>
                     </div>
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[11px] font-black">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Verified</span>
-                    </span>
+
+                    <div className="absolute top-1/3 right-8 border-2 border-amber-400 bg-amber-400/10 rounded-lg px-2.5 py-1 backdrop-blur-[1px]">
+                      <span className="text-[10px] font-black uppercase bg-amber-400 text-zinc-950 px-1.5 py-0.5 rounded">
+                        Scratch 0.89
+                      </span>
+                    </div>
+
+                    {/* Bottom HUD Info */}
+                    <div className="absolute bottom-3 inset-x-3 bg-zinc-950/90 backdrop-blur-md border border-zinc-800 rounded-xl p-3 flex items-center justify-between">
+                      <div>
+                        <p className="text-[10px] font-bold uppercase text-red-400">
+                          Sertifikat Inspeksi AI
+                        </p>
+                        <p className="text-xs font-extrabold text-white">
+                          Grade A (Mulus) • Good Deal
+                        </p>
+                      </div>
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[11px] font-black">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Verified</span>
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* ============================================================== */}
-      {/* B. FLOATING 3-PILLAR VALUE STRIP (Directly Below Hero)         */}
+      {/* B. FLOATING 3-PILLAR VALUE STRIP (Guest Landing Page Only)     */}
       {/* ============================================================== */}
-      <section className="relative z-20 -mt-12 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="bg-white rounded-3xl shadow-xl border border-zinc-200/90 p-6 sm:p-8 grid grid-cols-1 md:grid-cols-3 gap-6 md:divide-x md:divide-zinc-100">
-          {/* Pillar 1 */}
-          <div className="flex items-start gap-4 md:pr-4">
-            <div className="w-12 h-12 rounded-2xl bg-red-50 border border-red-100 text-red-600 flex items-center justify-center shrink-0 shadow-xs">
-              <ScanLine className="w-6 h-6" />
+      {showGuestLanding && (
+        <section className="relative z-20 -mt-12 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="bg-white rounded-3xl shadow-xl border border-zinc-200/90 p-6 sm:p-8 grid grid-cols-1 md:grid-cols-3 gap-6 md:divide-x md:divide-zinc-100">
+            {/* Pillar 1 */}
+            <div className="flex items-start gap-4 md:pr-4">
+              <div className="w-12 h-12 rounded-2xl bg-red-50 border border-red-100 text-red-600 flex items-center justify-center shrink-0 shadow-xs">
+                <ScanLine className="w-6 h-6" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-sm font-black text-zinc-900 uppercase tracking-tight">
+                  1. Deteksi Visual YOLOv8 ONNX
+                </h3>
+                <p className="text-xs text-zinc-600 leading-relaxed">
+                  Memindai anomali bodi luar (<em>Scratch</em>, <em>Dent</em>, dan{' '}
+                  <em>Accident</em>) secara presisi dengan akurasi model{' '}
+                  <strong className="text-zinc-900">84.34% mAP@50</strong>.
+                </p>
+              </div>
             </div>
-            <div className="space-y-1">
-              <h3 className="text-sm font-black text-zinc-900 uppercase tracking-tight">
-                1. Deteksi Visual YOLOv8 ONNX
-              </h3>
-              <p className="text-xs text-zinc-600 leading-relaxed">
-                Memindai anomali bodi luar (<em>Scratch</em>, <em>Dent</em>, dan{' '}
-                <em>Accident</em>) secara presisi dengan akurasi model{' '}
-                <strong className="text-zinc-900">84.34% mAP@50</strong>.
-              </p>
+
+            {/* Pillar 2 */}
+            <div className="flex items-start gap-4 md:px-6">
+              <div className="w-12 h-12 rounded-2xl bg-red-50 border border-red-100 text-red-600 flex items-center justify-center shrink-0 shadow-xs">
+                <Calculator className="w-6 h-6" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-sm font-black text-zinc-900 uppercase tracking-tight">
+                  2. Explainable Price Breakdown
+                </h3>
+                <p className="text-xs text-zinc-600 leading-relaxed">
+                  Rumus depresiasi transparan berdasarkan usia tahun, odometer,
+                  status pajak, dan penalti fisik dibanding harga pasar Bali.
+                </p>
+              </div>
+            </div>
+
+            {/* Pillar 3 */}
+            <div className="flex items-start gap-4 md:pl-6">
+              <div className="w-12 h-12 rounded-2xl bg-red-50 border border-red-100 text-red-600 flex items-center justify-center shrink-0 shadow-xs">
+                <Camera className="w-6 h-6" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-sm font-black text-zinc-900 uppercase tracking-tight">
+                  3. Verifikasi Kamera & Survei Aman
+                </h3>
+                <p className="text-xs text-zinc-600 leading-relaxed">
+                  Proteksi keaslian foto kamera Android (anti-galeri/manipulasi)
+                  serta sistem penjadwalan survei fisik/COD langsung dengan penjual.
+                </p>
+              </div>
             </div>
           </div>
-
-          {/* Pillar 2 */}
-          <div className="flex items-start gap-4 md:px-6">
-            <div className="w-12 h-12 rounded-2xl bg-red-50 border border-red-100 text-red-600 flex items-center justify-center shrink-0 shadow-xs">
-              <Calculator className="w-6 h-6" />
-            </div>
-            <div className="space-y-1">
-              <h3 className="text-sm font-black text-zinc-900 uppercase tracking-tight">
-                2. Explainable Price Breakdown
-              </h3>
-              <p className="text-xs text-zinc-600 leading-relaxed">
-                Rumus depresiasi transparan berdasarkan usia tahun, odometer,
-                status pajak, dan penalti fisik dibanding harga pasar Bali.
-              </p>
-            </div>
-          </div>
-
-          {/* Pillar 3 */}
-          <div className="flex items-start gap-4 md:pl-6">
-            <div className="w-12 h-12 rounded-2xl bg-red-50 border border-red-100 text-red-600 flex items-center justify-center shrink-0 shadow-xs">
-              <Camera className="w-6 h-6" />
-            </div>
-            <div className="space-y-1">
-              <h3 className="text-sm font-black text-zinc-900 uppercase tracking-tight">
-                3. Verifikasi Kamera & Survei Aman
-              </h3>
-              <p className="text-xs text-zinc-600 leading-relaxed">
-                Proteksi keaslian foto kamera Android (anti-galeri/manipulasi)
-                serta sistem penjadwalan survei fisik/COD langsung dengan penjual.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* ============================================================== */}
-      {/* C. MOST FEATURED MOTORCYCLES & MODERN FILTER BAR               */}
+      {/* C. SHOWROOM CATALOG & MODERN FILTER BAR (Guest & Member)       */}
       {/* ============================================================== */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 space-y-6">
+      <section
+        className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${
+          showGuestLanding ? 'pt-14' : 'pt-8'
+        } space-y-6`}
+      >
         {/* Section Title & Brand Quick Filter Tabs */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-zinc-200 pb-5">
           <div>
             <span className="text-xs font-black uppercase tracking-widest text-red-600 block mb-1">
-              Showroom Katalog Terverifikasi AI
+              {showGuestLanding
+                ? 'Showroom Katalog Terverifikasi AI'
+                : 'Katalog Member MotoLens'}
             </span>
-            <h2 className="text-2xl sm:text-3xl font-black text-zinc-900 tracking-tight">
-              Most Featured Motorcycles
-            </h2>
+            <h1 className="text-2xl sm:text-3xl font-black text-zinc-900 tracking-tight">
+              {showGuestLanding
+                ? 'Most Featured Motorcycles'
+                : 'Katalog Showroom Motor Bekas'}
+            </h1>
             <p className="text-xs sm:text-sm text-zinc-600 mt-1">
               Pilih unit motor bekas berkualitas dengan sertifikat inspeksi AI
               dan indikator harga objektif.
             </p>
+            {!showGuestLanding && (
+              <div className="flex flex-wrap items-center gap-2 mt-3">
+                <Link
+                  href="/garasi-saya"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-bold transition"
+                >
+                  <Warehouse className="w-3.5 h-3.5 text-red-500" />
+                  <span>Garasi Saya</span>
+                </Link>
+                <Link
+                  href="/garasi-saya/tambah"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Jual Motor Baru</span>
+                </Link>
+              </div>
+            )}
           </div>
 
           {/* Quick Brand Pills */}
@@ -731,65 +783,67 @@ export default function CatalogHomePage() {
       </section>
 
       {/* ============================================================== */}
-      {/* D. WHAT OUR CUSTOMERS SAY (Customer Testimonials Section)      */}
+      {/* D. WHAT OUR CUSTOMERS SAY (Guest Landing Page Only)            */}
       {/* ============================================================== */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-20">
-        <div className="text-center max-w-2xl mx-auto mb-10 space-y-2">
-          <span className="text-xs font-black uppercase tracking-widest text-red-600 block">
-            What Our Customers Say
-          </span>
-          <h2 className="text-2xl sm:text-3xl font-black text-zinc-900 tracking-tight">
-            Apa Kata Pembeli & Penjual di Bali
-          </h2>
-          <p className="text-xs sm:text-sm text-zinc-600">
-            Pengalaman nyata bertransaksi motor bekas menggunakan Sertifikat
-            Inspeksi Visual AI dan Explainable Price Breakdown MotoLens.
-          </p>
-        </div>
+      {showGuestLanding && (
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-20">
+          <div className="text-center max-w-2xl mx-auto mb-10 space-y-2">
+            <span className="text-xs font-black uppercase tracking-widest text-red-600 block">
+              What Our Customers Say
+            </span>
+            <h2 className="text-2xl sm:text-3xl font-black text-zinc-900 tracking-tight">
+              Apa Kata Pembeli & Penjual di Bali
+            </h2>
+            <p className="text-xs sm:text-sm text-zinc-600">
+              Pengalaman nyata bertransaksi motor bekas menggunakan Sertifikat
+              Inspeksi Visual AI dan Explainable Price Breakdown MotoLens.
+            </p>
+          </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {CUSTOMER_TESTIMONIALS.map((item) => (
-            <div
-              key={item.id}
-              className="bg-white rounded-2xl border border-zinc-200/80 p-6 shadow-sm hover:shadow-md hover:border-red-500/40 transition-all flex flex-col justify-between space-y-4"
-            >
-              <div className="space-y-3">
-                {/* Profile Header */}
-                <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-full bg-gradient-to-tr from-zinc-900 to-red-600 text-white font-black text-xs flex items-center justify-center shrink-0 shadow-sm">
-                    {item.avatar}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {CUSTOMER_TESTIMONIALS.map((item) => (
+              <div
+                key={item.id}
+                className="bg-white rounded-2xl border border-zinc-200/80 p-6 shadow-sm hover:shadow-md hover:border-red-500/40 transition-all flex flex-col justify-between space-y-4"
+              >
+                <div className="space-y-3">
+                  {/* Profile Header */}
+                  <div className="flex items-center gap-3">
+                    <div className="w-11 h-11 rounded-full bg-gradient-to-tr from-zinc-900 to-red-600 text-white font-black text-xs flex items-center justify-center shrink-0 shadow-sm">
+                      {item.avatar}
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-extrabold text-zinc-900 truncate">
+                        {item.name}
+                      </h3>
+                      <p className="text-[11px] font-semibold text-red-600 truncate">
+                        {item.role}
+                      </p>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <h3 className="text-sm font-extrabold text-zinc-900 truncate">
-                      {item.name}
-                    </h3>
-                    <p className="text-[11px] font-semibold text-red-600 truncate">
-                      {item.role}
-                    </p>
+
+                  {/* Rating Stars */}
+                  <div className="flex items-center gap-0.5 text-amber-400">
+                    {Array.from({ length: item.rating }).map((_, idx) => (
+                      <Star key={idx} className="w-3.5 h-3.5 fill-current" />
+                    ))}
                   </div>
+
+                  {/* Quote Text */}
+                  <p className="text-xs text-zinc-600 leading-relaxed">
+                    &ldquo;{item.quote}&rdquo;
+                  </p>
                 </div>
 
-                {/* Rating Stars */}
-                <div className="flex items-center gap-0.5 text-amber-400">
-                  {Array.from({ length: item.rating }).map((_, idx) => (
-                    <Star key={idx} className="w-3.5 h-3.5 fill-current" />
-                  ))}
+                <div className="pt-3 border-t border-zinc-100 flex items-center justify-between text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
+                  <span>Transaksi Terverifikasi</span>
+                  <Quote className="w-3.5 h-3.5 text-red-500/60" />
                 </div>
-
-                {/* Quote Text */}
-                <p className="text-xs text-zinc-600 leading-relaxed">
-                  &ldquo;{item.quote}&rdquo;
-                </p>
               </div>
-
-              <div className="pt-3 border-t border-zinc-100 flex items-center justify-between text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
-                <span>Transaksi Terverifikasi</span>
-                <Quote className="w-3.5 h-3.5 text-red-500/60" />
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

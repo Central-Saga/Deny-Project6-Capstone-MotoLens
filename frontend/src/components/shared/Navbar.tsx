@@ -8,12 +8,10 @@ import {
   Bike,
   CheckCheck,
   Heart,
-  LayoutDashboard,
   LogOut,
   Menu,
   Scale,
   ScanLine,
-  Shield,
   User as UserIcon,
   Warehouse,
   X,
@@ -26,7 +24,7 @@ import { formatDateTimeWita } from '@/utils/formatters';
 export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, isAuthenticated, isAdmin, logout } = useAuth();
+  const { user, isAuthenticated, logout } = useAuth();
   const { items: compareItems } = useCompare();
   const {
     notifications,
@@ -55,7 +53,7 @@ export function Navbar() {
 
   const handleLogout = async () => {
     await logout();
-    router.push('/login');
+    router.replace('/login');
   };
 
   const navLinks = [
@@ -126,20 +124,6 @@ export function Navbar() {
             >
               <Warehouse className="w-4 h-4" />
               <span>Garasi Saya</span>
-            </Link>
-          )}
-
-          {isAdmin && (
-            <Link
-              href="/admin"
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition ${
-                pathname.startsWith('/admin')
-                  ? 'bg-amber-500 text-zinc-950'
-                  : 'text-amber-400 hover:bg-zinc-900 border border-amber-500/30'
-              }`}
-            >
-              <Shield className="w-4 h-4" />
-              <span>Admin Panel</span>
             </Link>
           )}
         </nav>
@@ -249,7 +233,7 @@ export function Navbar() {
                     {user?.name}
                   </p>
                   <p className="text-[10px] font-bold uppercase tracking-wider text-red-400">
-                    {isAdmin ? 'Administrator' : 'Member'}
+                    Member
                   </p>
                 </div>
                 <button
@@ -329,16 +313,6 @@ export function Navbar() {
                 <Warehouse className="w-4 h-4 text-red-500" />
                 <span>Garasi & Survei Saya</span>
               </Link>
-              {isAdmin && (
-                <Link
-                  href="/admin"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold text-amber-400 bg-amber-500/10"
-                >
-                  <LayoutDashboard className="w-4 h-4 text-amber-400" />
-                  <span>Dashboard Admin</span>
-                </Link>
-              )}
               <div className="pt-2 border-t border-zinc-800 flex items-center justify-between px-3">
                 <div className="flex items-center gap-2">
                   <UserIcon className="w-4 h-4 text-zinc-400" />
