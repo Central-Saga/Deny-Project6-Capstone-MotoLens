@@ -368,4 +368,94 @@ class AdminApiTest extends TestCase
         $throttledInspect->assertStatus(429)
             ->assertJsonPath('success', false);
     }
+
+    public function test_dashboard_pending_moderation_count_matches_moderation_queue_total(): void
+    {
+        Cache::flush();
+
+        // Buat 5 pending, 3 approved, 1 rejected, dan 1 soft-deleted pending
+        $pendingMotorcycles = [];
+        for ($i = 1; $i <= 5; $i++) {
+            $pendingMotorcycles[] = Motorcycle::create([
+                'user_id' => $this->regularUser->id,
+                'motorcycle_model_id' => $this->model->id,
+                'title' => "Unit Pending #{$i}",
+                'year' => 2023,
+                'odometer_km' => 5000 * $i,
+                'tax_status' => TaxStatus::Active->value,
+                'location_address' => 'Denpasar, Bali',
+                'seller_price' => 23000000,
+                'base_depreciated_price' => 24000000,
+                'ml_predicted_price' => 23500000,
+                'status' => ListingStatus::Available->value,
+                'moderation_status' => ModerationStatus::Pending->value,
+            ]);
+        }
+
+        for ($i = 1; $i <= 3; $i++) {
+            Motorcycle::create([
+                'user_id' => $this->regularUser->id,
+                'motorcycle_model_id' => $this->model->id,
+                'title' => "Unit Approved #{$i}",
+                'year' => 2023,
+                'odometer_km' => 8000,
+                'tax_status' => TaxStatus::Active->value,
+                'location_address' => 'Badung, Bali',
+                'seller_price' => 24000000,
+                'base_depreciated_price' => 24500000,
+                'ml_predicted_price' => 24000000,
+                'status' => ListingStatus::Available->value,
+                'moderation_status' => ModerationStatus::Approved->value,
+            ]);
+        }
+
+        $deletedPending = Motorcycle::create([
+            'user_id' => $this->regularUser->id,
+            'motorcycle_model_id' => $this->model->id,
+            'title' => 'Unit Pending Diarsipkan',
+            'year' => 2022,
+            'odometer_km' => 12000,
+            'tax_status' => TaxStatus::Active->value,
+            'location_address' => 'Gianyar, Bali',
+            'seller_price' => 22000000,
+            'base_depreciated_price' => 23000000,
+            'ml_predicted_price' => 22500000,
+            'status' => ListingStatus::Available->value,
+            'moderation_status' => ModerationStatus::Pending->value,
+        ]);
+        $deletedPending->delete();
+
+        $adminToken = $this->admin->createToken('admin_sync_token')->plainTextToken;
+
+        // 1. Sebelum moderasi: dashboard.overview.pending_moderation harus sama persis dengan meta.total pending
+        $dashRes = $this->withHeader('Authorization', "Bearer {$adminToken}")
+            ->getJson('/api/v1/admin/dashboard');
+        $queueRes = $this->withHeader('Authorization', "Bearer {$adminToken}")
+            ->getJson('/api/v1/admin/motorcycles?moderation_status=pending&per_page=2');
+
+        $dashRes->assertStatus(200);
+        $queueRes->assertStatus(200);
+
+        $dashboardPending = $dashRes->json('data.overview.pending_moderation');
+        $queueTotal = $queueRes->json('meta.total');
+
+        $this->assertSame(5, $dashboardPending);
+        $this->assertSame($dashboardPending, $queueTotal);
+
+        // 2. Setelah 1 unit disetujui, cache dashboard otomatis ter-invalidate dan kedua angka turun ke 4
+        $target = $pendingMotorcycles[0];
+        $this->withHeader('Authorization', "Bearer {$adminToken}")
+            ->patchJson("/api/v1/admin/motorcycles/{$target->id}/moderation", [
+                'moderation_status' => 'approved',
+            ])
+            ->assertStatus(200);
+
+        $dashAfter = $this->withHeader('Authorization', "Bearer {$adminToken}")
+            ->getJson('/api/v1/admin/dashboard');
+        $queueAfter = $this->withHeader('Authorization', "Bearer {$adminToken}")
+            ->getJson('/api/v1/admin/motorcycles?moderation_status=pending&per_page=2');
+
+        $this->assertSame(4, $dashAfter->json('data.overview.pending_moderation'));
+        $this->assertSame(4, $queueAfter->json('meta.total'));
+    }
 }

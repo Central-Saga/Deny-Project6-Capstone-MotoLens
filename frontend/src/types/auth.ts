@@ -1,4 +1,4 @@
-export type UserRole = 'user' | 'admin';
+export type UserRole = 'user' | 'admin' | 'superadmin';
 
 export interface User {
   id: number;
@@ -6,7 +6,8 @@ export interface User {
   email: string;
   phone_whatsapp: string | null;
   avatar_url: string | null;
-  is_active: boolean;
+  is_active?: boolean;
+  is_admin?: boolean;
   roles: UserRole[];
   created_at?: string;
 }

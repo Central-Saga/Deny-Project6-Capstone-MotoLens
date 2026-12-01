@@ -23,6 +23,13 @@ interface AuthContextValue {
   refreshProfile: () => Promise<void>;
 }
 
+export function isAdminUser(user: User | null | undefined): boolean {
+  if (!user) return false;
+  if (user.is_admin === true) return true;
+  const roles = (user.roles ?? []).map((role) => String(role).toLowerCase());
+  return roles.includes('admin') || roles.includes('superadmin');
+}
+
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -60,6 +67,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const res = await authService.login(payload);
     setToken(res.data.token);
     setUser(res.data.user);
+    setIsLoading(false);
     return res.data.user;
   }, []);
 
@@ -68,6 +76,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const res = await authService.register(payload);
       setToken(res.data.token);
       setUser(res.data.user);
+      setIsLoading(false);
       return res.data.user;
     },
     []
@@ -80,7 +89,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const isAuthenticated = Boolean(user && token);
-  const isAdmin = Boolean(user?.roles?.includes('admin'));
+  const isAdmin = isAdminUser(user);
 
   return (
     <AuthContext.Provider

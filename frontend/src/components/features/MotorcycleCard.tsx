@@ -42,6 +42,7 @@ export function MotorcycleCard({
   );
   const [togglingFav, setTogglingFav] = useState<boolean>(false);
   const [compareMsg, setCompareMsg] = useState<string | null>(null);
+  const [imgFailed, setImgFailed] = useState<boolean>(false);
 
   const inCompare = isInCompare(motorcycle.id);
 
@@ -84,9 +85,12 @@ export function MotorcycleCard({
     }
   };
 
-  const imageUrl =
-    motorcycle.main_image_url ||
+  const fallbackImageUrl =
     'https://images.unsplash.com/photo-1558981403-c5f9899a28bc?auto=format&fit=crop&w=800&q=80';
+  const imageUrl =
+    !imgFailed && motorcycle.main_image_url
+      ? motorcycle.main_image_url
+      : fallbackImageUrl;
 
   const isTaxActive = motorcycle.tax_status === 'active';
 
@@ -99,6 +103,9 @@ export function MotorcycleCard({
           <img
             src={imageUrl}
             alt={motorcycle.title}
+            onError={() => {
+              if (!imgFailed) setImgFailed(true);
+            }}
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
           />
           <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/75 via-black/25 to-transparent pointer-events-none" />

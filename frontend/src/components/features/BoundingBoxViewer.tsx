@@ -28,18 +28,23 @@ export function BoundingBoxViewer({
 }: BoundingBoxViewerProps) {
   const [mode, setMode] = useState<ViewMode>('interactive');
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
   const safeW = imageWidth && imageWidth > 0 ? imageWidth : 640;
   const safeH = imageHeight && imageHeight > 0 ? imageHeight : 640;
+
+  const placeholderUrl =
+    'https://images.unsplash.com/photo-1558981403-c5f9899a28bc?auto=format&fit=crop&w=1000&q=80';
 
   const baseRawUrl =
     rawImageUrl ||
     fallbackImageUrl ||
     annotatedImageUrl ||
-    'https://images.unsplash.com/photo-1558981403-c5f9899a28bc?auto=format&fit=crop&w=1000&q=80';
+    placeholderUrl;
 
   const baseAnnotatedUrl = annotatedImageUrl || baseRawUrl;
-  const activeUrl = mode === 'annotated' ? baseAnnotatedUrl : baseRawUrl;
+  const targetUrl = mode === 'annotated' ? baseAnnotatedUrl : baseRawUrl;
+  const activeUrl = failedUrl === targetUrl ? placeholderUrl : targetUrl;
 
   return (
     <div className="bg-slate-900 text-white rounded-2xl overflow-hidden border border-slate-800 shadow-lg">
@@ -108,6 +113,9 @@ export function BoundingBoxViewer({
           <img
             src={activeUrl}
             alt={title}
+            onError={() => {
+              if (failedUrl !== targetUrl) setFailedUrl(targetUrl);
+            }}
             className="w-full h-full object-contain select-none"
           />
 

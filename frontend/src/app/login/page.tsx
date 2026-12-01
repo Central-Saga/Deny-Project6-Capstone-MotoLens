@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -12,17 +12,23 @@ import {
   Loader2,
   AlertCircle,
 } from 'lucide-react';
-import { useAuth } from '@/hooks/useAuth';
+import { isAdminUser, useAuth } from '@/hooks/useAuth';
 import { ApiClientError } from '@/services/apiClient';
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login } = useAuth();
+  const { login, isAuthenticated, isAdmin, isLoading: authLoading } = useAuth();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!authLoading && isAuthenticated) {
+      router.replace(isAdmin ? '/admin' : '/');
+    }
+  }, [authLoading, isAuthenticated, isAdmin, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -30,11 +36,11 @@ export default function LoginPage() {
     setSubmitting(true);
 
     try {
-      const user = await login({ email, password });
-      if (user.roles?.includes('admin')) {
-        router.push('/admin');
+      const loggedInUser = await login({ email, password });
+      if (isAdminUser(loggedInUser)) {
+        router.replace('/admin');
       } else {
-        router.push('/garasi-saya');
+        router.replace('/');
       }
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -57,11 +63,14 @@ export default function LoginPage() {
     setSubmitting(true);
 
     try {
-      const user = await login({ email: demoEmail, password: demoPassword });
-      if (user.roles?.includes('admin')) {
-        router.push('/admin');
+      const loggedInUser = await login({
+        email: demoEmail,
+        password: demoPassword,
+      });
+      if (isAdminUser(loggedInUser)) {
+        router.replace('/admin');
       } else {
-        router.push('/garasi-saya');
+        router.replace('/');
       }
     } catch (err) {
       if (err instanceof ApiClientError) {
