@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Calendar,
   FileCheck2,
@@ -27,15 +27,25 @@ import { formatCurrency, formatNumber } from '@/utils/formatters';
 interface MotorcycleCardProps {
   motorcycle: MotorcycleListItem;
   onFavoriteToggled?: (id: number, isFavorited: boolean) => void;
+  detailBasePath?: string;
 }
 
 export function MotorcycleCard({
   motorcycle,
   onFavoriteToggled,
+  detailBasePath,
 }: MotorcycleCardProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const { isAuthenticated } = useAuth();
   const { isInCompare, toggleCompare } = useCompare();
+
+  const resolvedDetailBase =
+    detailBasePath ||
+    (pathname?.startsWith('/garasi-saya')
+      ? '/garasi-saya/motor'
+      : '/motorcycles');
+  const detailHref = `${resolvedDetailBase}/${motorcycle.id}`;
 
   const [favorited, setFavorited] = useState<boolean>(
     Boolean(motorcycle.is_favorited)
@@ -98,7 +108,7 @@ export function MotorcycleCard({
     <div className="group bg-white rounded-2xl border border-zinc-200/80 hover:border-red-500/60 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col overflow-hidden">
       {/* Showroom Image Header */}
       <div className="relative h-52 bg-zinc-900 overflow-hidden">
-        <Link href={`/motorcycles/${motorcycle.id}`} className="block w-full h-full">
+        <Link href={detailHref} className="block w-full h-full">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={imageUrl}
@@ -192,7 +202,7 @@ export function MotorcycleCard({
               </span>
             </div>
             <Link
-              href={`/motorcycles/${motorcycle.id}`}
+              href={detailHref}
               className="text-base font-extrabold text-zinc-900 group-hover:text-red-600 line-clamp-1 transition-colors"
             >
               {motorcycle.title}
@@ -270,7 +280,7 @@ export function MotorcycleCard({
           </div>
 
           <Link
-            href={`/motorcycles/${motorcycle.id}`}
+            href={detailHref}
             className="inline-flex items-center gap-1 px-3.5 py-2.5 rounded-xl bg-zinc-950 hover:bg-red-600 text-white text-xs font-extrabold transition-colors shrink-0 shadow-xs"
           >
             <span>Lihat Sertifikat AI</span>

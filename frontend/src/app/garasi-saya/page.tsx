@@ -427,7 +427,7 @@ function GarageContent() {
               </p>
               <div className="pt-2 flex flex-wrap gap-3">
                 <Link
-                  href="/inspect-simulator"
+                  href="/garasi-saya/simulasi-ai"
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white text-indigo-950 font-extrabold text-xs hover:bg-indigo-50 transition shadow-sm"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
@@ -595,13 +595,16 @@ function GarageContent() {
               onAction={() => router.push('/garasi-saya/tambah')}
             />
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
               {myMotorcycles.map((unit) => (
                 <div
                   key={unit.id}
                   className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs hover:shadow-md transition flex flex-col"
                 >
-                  <MotorcycleCard motorcycle={unit} />
+                  <MotorcycleCard
+                    motorcycle={unit}
+                    detailBasePath="/garasi-saya/motor"
+                  />
 
                   {/* Seller Action Bar */}
                   <div className="p-4 bg-slate-50 border-t border-slate-100 mt-auto flex items-center justify-between gap-2">
@@ -615,11 +618,11 @@ function GarageContent() {
                     </button>
 
                     <Link
-                      href={`/motorcycles/${unit.id}`}
+                      href={`/garasi-saya/motor/${unit.id}`}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 transition"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
-                      <span>Lihat Publik</span>
+                      <span>Lihat Detail</span>
                     </Link>
 
                     <button
@@ -805,9 +808,9 @@ function GarageContent() {
           {buyerInquiries.length === 0 ? (
             <EmptyState
               title="Belum Ada Pengajuan Survei Keluar"
-              description="Temukan motor impian Anda di katalog publik, lalu klik 'Jadwalkan Survei Fisik' pada detail motor."
-              actionLabel="Jelajahi Katalog Motor"
-              onAction={() => router.push('/')}
+              description="Temukan motor impian Anda di Katalog Showroom, lalu klik 'Ajukan Jadwal Survei Fisik' pada detail motor."
+              actionLabel="Jelajahi Katalog Showroom"
+              onAction={() => router.push('/garasi-saya/katalog')}
             />
           ) : (
             <div className="space-y-4">
@@ -819,7 +822,7 @@ function GarageContent() {
                   <div className="space-y-1.5 min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <Link
-                        href={`/motorcycles/${inq.motorcycle_id}`}
+                        href={`/garasi-saya/motor/${inq.motorcycle_id}`}
                         className="text-xs font-extrabold text-slate-900 hover:text-indigo-600 transition"
                       >
                         {inq.motorcycle?.title || `Motor #${inq.motorcycle_id}`}
@@ -886,7 +889,7 @@ function GarageContent() {
                       )}
 
                     <Link
-                      href={`/motorcycles/${inq.motorcycle_id}`}
+                      href={`/garasi-saya/motor/${inq.motorcycle_id}`}
                       className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 transition"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
@@ -925,14 +928,18 @@ function GarageContent() {
           {favorites.length === 0 ? (
             <EmptyState
               title="Belum Ada Motor Favorit"
-              description="Jelajahi katalog dan tekan ikon hati untuk menyimpan motor incaran Anda di sini."
-              actionLabel="Cari Motor Bekas di Bali"
-              onAction={() => router.push('/')}
+              description="Jelajahi Katalog Showroom dan tekan ikon hati untuk menyimpan motor incaran Anda di sini."
+              actionLabel="Buka Katalog Showroom"
+              onAction={() => router.push('/garasi-saya/katalog')}
             />
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
               {favorites.map((unit) => (
-                <MotorcycleCard key={unit.id} motorcycle={unit} />
+                <MotorcycleCard
+                  key={unit.id}
+                  motorcycle={unit}
+                  detailBasePath="/garasi-saya/motor"
+                />
               ))}
             </div>
           )}

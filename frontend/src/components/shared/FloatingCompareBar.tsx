@@ -7,16 +7,38 @@ import { Scale, Trash2, X, ArrowRight } from 'lucide-react';
 import { useCompare } from '@/hooks/useCompare';
 import { formatCurrency } from '@/utils/formatters';
 
-export function FloatingCompareBar() {
+interface FloatingCompareBarProps {
+  inMemberWorkspace?: boolean;
+}
+
+export function FloatingCompareBar({
+  inMemberWorkspace = false,
+}: FloatingCompareBarProps) {
   const pathname = usePathname();
   const { items, removeFromCompare, clearCompare, maxItems } = useCompare();
 
-  if (items.length === 0 || pathname === '/compare') {
+  const isMember = inMemberWorkspace || Boolean(pathname?.startsWith('/garasi-saya'));
+
+  if (
+    items.length === 0 ||
+    pathname === '/compare' ||
+    pathname === '/garasi-saya/komparasi'
+  ) {
     return null;
   }
 
+  const compareHref = isMember
+    ? `/garasi-saya/komparasi?ids=${items.map((i) => i.id).join(',')}`
+    : `/compare?ids=${items.map((i) => i.id).join(',')}`;
+
   return (
-    <div className="fixed bottom-16 md:bottom-6 inset-x-0 z-30 px-4 pointer-events-none">
+    <div
+      className={`fixed z-30 px-4 pointer-events-none ${
+        isMember
+          ? 'bottom-4 inset-x-0 lg:left-64'
+          : 'bottom-16 md:bottom-6 inset-x-0'
+      }`}
+    >
       <div className="max-w-4xl mx-auto bg-zinc-950/95 backdrop-blur-md text-white rounded-2xl p-3.5 shadow-2xl border border-zinc-800 pointer-events-auto flex flex-col sm:flex-row items-center justify-between gap-3">
         <div className="flex items-center gap-3 w-full sm:w-auto overflow-x-auto">
           <div className="flex items-center gap-2 shrink-0 pr-2 border-r border-zinc-800">
@@ -64,7 +86,7 @@ export function FloatingCompareBar() {
             <span>Reset</span>
           </button>
           <Link
-            href={`/compare?ids=${items.map((i) => i.id).join(',')}`}
+            href={compareHref}
             className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition ${
               items.length >= 2
                 ? 'bg-red-600 hover:bg-red-500 text-white shadow-md shadow-red-600/30'

@@ -20,13 +20,16 @@ export function AppShell({ children }: AppShellProps) {
 
   const isAdminRoute = pathname.startsWith('/admin');
   const isGarageRoute = pathname.startsWith('/garasi-saya');
-  const isAuthRoute = pathname === '/login' || pathname === '/register';
   const isDashboardRoute = isGarageRoute || isAdminRoute;
 
   // Strict 3-Zone Role Separation Guard:
-  // 1. Admin (isAuthenticated && isAdmin): Locked strictly to /admin
-  // 2. Member (isAuthenticated && !isAdmin): Cannot access /admin or /login|/register -> /garasi-saya
-  // 3. Guest (!isAuthenticated): Cannot access /garasi-saya or /admin -> /login
+  // 1. Admin (isAuthenticated && isAdmin): Locked strictly to /admin*
+  // 2. Member (isAuthenticated && !isAdmin): Locked strictly to /garasi-saya*
+  //    - /compare -> /garasi-saya/komparasi
+  //    - /inspect-simulator -> /garasi-saya/simulasi-ai
+  //    - /motorcycles/[id] -> /garasi-saya/motor/[id]
+  //    - /, /admin*, /login, /register -> /garasi-saya
+  // 3. Guest (!isAuthenticated): Allowed on public & auth routes; /garasi-saya* or /admin* -> /login
   let redirectTarget: string | null = null;
   if (!isLoading) {
     if (isAuthenticated && isAdmin) {
@@ -34,8 +37,19 @@ export function AppShell({ children }: AppShellProps) {
         redirectTarget = '/admin';
       }
     } else if (isAuthenticated && !isAdmin) {
-      if (isAdminRoute || isAuthRoute) {
-        redirectTarget = '/garasi-saya';
+      if (!isGarageRoute) {
+        if (pathname === '/compare') {
+          redirectTarget = '/garasi-saya/komparasi';
+        } else if (pathname === '/inspect-simulator') {
+          redirectTarget = '/garasi-saya/simulasi-ai';
+        } else if (pathname.startsWith('/motorcycles/')) {
+          const idSegment = pathname.slice('/motorcycles/'.length).split('/')[0];
+          redirectTarget = idSegment
+            ? `/garasi-saya/motor/${idSegment}`
+            : '/garasi-saya/katalog';
+        } else {
+          redirectTarget = '/garasi-saya';
+        }
       }
     } else {
       if (isAdminRoute || isGarageRoute) {
@@ -99,7 +113,7 @@ export function AppShell({ children }: AppShellProps) {
     return <>{children}</>;
   }
 
-  // Guest & Member Layout: Top Navbar & Footer for catalogs, certificates, comparison, and simulator
+  // Guest Public Layout: Top Navbar & Footer for Landing Page, Compare, Simulator, Detail & Auth
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       <Navbar />
