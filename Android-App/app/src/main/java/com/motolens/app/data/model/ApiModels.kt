@@ -96,11 +96,13 @@ data class SellerBasicDto(
 
 data class MotorcycleListItemDto(
     @SerializedName("id") val id: Int = 0,
+    @SerializedName("motorcycle_model_id") val motorcycleModelId: Int? = null,
     @SerializedName("title") val title: String = "",
     @SerializedName("brand") val brand: String = "",
     @SerializedName("model_name") val modelName: String = "",
-    @SerializedName("category") val category: String = "",
-    @SerializedName("engine_cc") val engineCc: Int = 0,
+    @SerializedName("is_custom_model") val isCustomModel: Boolean = false,
+    @SerializedName("category") val category: String? = "",
+    @SerializedName("engine_cc") val engineCc: Int? = null,
     @SerializedName("year") val year: Int = 2022,
     @SerializedName("odometer_km") val odometerKm: Int = 0,
     @SerializedName("tax_status") val taxStatus: String = "active",
@@ -202,12 +204,14 @@ data class PriceHistoryItemDto(
 
 data class MotorcycleDetailDto(
     @SerializedName("id") val id: Int = 0,
+    @SerializedName("motorcycle_model_id") val motorcycleModelId: Int? = null,
     @SerializedName("title") val title: String = "",
     @SerializedName("description") val description: String? = null,
     @SerializedName("brand") val brand: String = "",
     @SerializedName("model_name") val modelName: String = "",
-    @SerializedName("category") val category: String = "",
-    @SerializedName("engine_cc") val engineCc: Int = 0,
+    @SerializedName("is_custom_model") val isCustomModel: Boolean = false,
+    @SerializedName("category") val category: String? = "",
+    @SerializedName("engine_cc") val engineCc: Int? = null,
     @SerializedName("year") val year: Int = 2022,
     @SerializedName("odometer_km") val odometerKm: Int = 0,
     @SerializedName("tax_status") val taxStatus: String = "active",
@@ -239,6 +243,11 @@ data class MotorcycleInspectionDto(
     @SerializedName("id") val id: Int = 0,
     @SerializedName("certificate_number") val certificateNumber: String = "",
     @SerializedName("motorcycle_id") val motorcycleId: Int? = null,
+    @SerializedName("motorcycle_model_id") val motorcycleModelId: Int? = null,
+    @SerializedName("brand") val brand: String? = null,
+    @SerializedName("vehicle_brand") val vehicleBrand: String? = null,
+    @SerializedName("vehicle_model_name") val vehicleModelName: String? = null,
+    @SerializedName("is_custom_model") val isCustomModel: Boolean = false,
     @SerializedName("user_id") val userId: Int = 0,
     @SerializedName("model_name") val modelName: String = "YOLOv8n-ONNX",
     @SerializedName("model_version") val modelVersion: String = "v1.0.0",
@@ -270,10 +279,19 @@ data class MotorcycleInspectionDto(
 ) {
     val allDetections: List<DetectionItemDto>
         get() = detections ?: detectionsJson ?: emptyList()
+
+    val resolvedBrand: String?
+        get() = vehicleBrand?.takeIf { it.isNotBlank() } ?: brand?.takeIf { it.isNotBlank() }
+
+    val resolvedVehicleModelName: String?
+        get() = vehicleModelName?.takeIf { it.isNotBlank() }
 }
 
 data class PublishMotorcycleRequestDto(
     @SerializedName("inspection_id") val inspectionId: Int,
+    @SerializedName("motorcycle_model_id") val motorcycleModelId: Int? = null,
+    @SerializedName("brand") val brand: String? = null,
+    @SerializedName("model") val model: String? = null,
     @SerializedName("title") val title: String,
     @SerializedName("description") val description: String?,
     @SerializedName("seller_price") val sellerPrice: Long,

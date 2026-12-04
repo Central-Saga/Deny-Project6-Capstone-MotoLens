@@ -17,7 +17,10 @@ class InspectMotorcycleRequest extends FormRequest
 
         return [
             'photo' => ['required', 'file', 'image', 'mimes:jpeg,png,jpg,webp', 'max:10240'],
-            'motorcycle_model_id' => ['required', 'integer', 'exists:motorcycle_models,id'],
+            'motorcycle_model_id' => ['nullable', 'integer', 'exists:motorcycle_models,id', 'required_without_all:brand,model,model_name'],
+            'brand' => ['nullable', 'string', 'max:80', 'required_without:motorcycle_model_id'],
+            'model' => ['nullable', 'string', 'max:120', 'required_without_all:motorcycle_model_id,model_name'],
+            'model_name' => ['nullable', 'string', 'max:120'],
             'year' => ['required', 'integer', 'min:1990', "max:{$maxYear}"],
             'odometer_km' => ['required', 'integer', 'min:0', 'max:500000'],
             'tax_status' => ['required', 'string', 'in:active,expired'],
@@ -37,8 +40,10 @@ class InspectMotorcycleRequest extends FormRequest
             'photo.required' => 'Foto motor wajib diunggah untuk menjalankan inspeksi.',
             'photo.image' => 'File yang diunggah harus berupa gambar yang valid.',
             'photo.max' => 'Ukuran foto maksimal adalah 10 MB.',
-            'motorcycle_model_id.required' => 'Model motor wajib dipilih dari data referensi.',
+            'motorcycle_model_id.required_without_all' => 'Model motor wajib dipilih dari referensi atau isi merek & tipe motor secara manual.',
             'motorcycle_model_id.exists' => 'Model motor yang dipilih tidak ditemukan.',
+            'brand.required_without' => 'Merek motor wajib diisi jika tidak memilih model referensi.',
+            'model.required_without_all' => 'Tipe/model motor wajib diisi jika tidak memilih model referensi.',
             'year.required' => 'Tahun pembuatan motor wajib diisi.',
             'odometer_km.required' => 'Jarak tempuh (odometer) wajib diisi.',
             'tax_status.required' => 'Status pajak (active/expired) wajib dipilih.',

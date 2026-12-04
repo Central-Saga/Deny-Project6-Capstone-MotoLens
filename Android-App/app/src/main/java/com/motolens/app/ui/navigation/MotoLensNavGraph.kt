@@ -230,9 +230,11 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
                 InspectionFormScreen(
                     uiState = uiState,
                     onRetakePhoto = { navController.popBackStack() },
-                    onRunInspection = { modelId, year, odo, tax, sellerPrice ->
+                    onRunInspection = { modelId, brand, modelName, year, odo, tax, sellerPrice ->
                         viewModel.runCameraInspection(
                             motorcycleModelId = modelId,
+                            brand = brand,
+                            modelName = modelName,
                             year = year,
                             odometerKm = odo,
                             taxStatus = tax,
@@ -251,9 +253,12 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
                     onSubmitFeedback = { id, type, comment ->
                         viewModel.submitInspectionFeedback(id, type, comment)
                     },
-                    onPublishListing = { inspectionId, title, desc, price, loc ->
+                    onPublishListing = { inspectionId, modelId, brand, modelName, title, desc, price, loc ->
                         viewModel.publishListingFromInspection(
                             inspectionId = inspectionId,
+                            motorcycleModelId = modelId,
+                            brand = brand,
+                            modelName = modelName,
                             title = title,
                             description = desc,
                             sellerPrice = price,

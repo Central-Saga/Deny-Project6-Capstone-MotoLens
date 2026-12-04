@@ -543,8 +543,8 @@ export function MotorcycleDetailWorkspace({
 
             <div>
               <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">
-                {motorcycle.brand} • {motorcycle.model_name} (
-                {motorcycle.engine_cc}cc)
+                {motorcycle.brand} • {motorcycle.model_name}
+                {motorcycle.engine_cc ? ` (${motorcycle.engine_cc}cc)` : ''}
               </p>
               <h1 className="text-2xl font-extrabold text-slate-900 mt-1">
                 {motorcycle.title}

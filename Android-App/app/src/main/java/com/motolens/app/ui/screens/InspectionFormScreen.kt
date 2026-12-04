@@ -21,20 +21,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.motolens.app.ui.components.HybridVehicleModelInput
 import com.motolens.app.ui.theme.*
 import com.motolens.app.ui.viewmodel.MotoLensUiState
+import com.motolens.app.util.MotorcycleModelMatcher
 
 /**
  * Vehicle Specification Form after Live CameraX Capture (`InspectionFormScreen`).
- * Sends `multipart/form-data` with `source_type = "android_camera"` to `POST /api/v1/motorcycles/inspect`.
+ * Supports hybrid dropdown + free-text brand/model input and sends `multipart/form-data`
+ * with `source_type = "android_camera"` to `POST /api/v1/motorcycles/inspect`.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InspectionFormScreen(
     uiState: MotoLensUiState,
     onRetakePhoto: () -> Unit,
     onRunInspection: (
-        modelId: Int,
+        modelId: Int?,
+        brand: String,
+        modelName: String,
         year: Int,
         odometerKm: Int,
         taxStatus: String,
@@ -42,17 +46,21 @@ fun InspectionFormScreen(
     ) -> Unit
 ) {
     val models = uiState.motorcycleModels
-    var selectedModelId by remember(models) {
-        mutableStateOf(models.firstOrNull()?.id ?: 1)
+    var brandInput by remember {
+        mutableStateOf(uiState.inspectedBrand.ifBlank { models.firstOrNull()?.brand ?: "" })
     }
-    var modelDropdownExpanded by remember { mutableStateOf(false) }
-
-    var yearStr by remember { mutableStateOf("2023") }
+    var modelInput by remember {
+        mutableStateOf(uiState.inspectedModelName.ifBlank { models.firstOrNull()?.modelName ?: "" })
+    }
+    var yearStr by remember { mutableStateOf(uiState.inspectedYear.toString()) }
     var odometerStr by remember { mutableStateOf("14500") }
     var taxStatus by remember { mutableStateOf("active") }
     var sellerPriceStr by remember { mutableStateOf("24500000") }
+    var validationError by remember { mutableStateOf<String?>(null) }
 
-    val selectedModel = models.find { it.id == selectedModelId }
+    val resolvedSelection = remember(models, brandInput, modelInput) {
+        MotorcycleModelMatcher.resolveSelection(models, brandInput, modelInput)
+    }
     val photoFile = uiState.capturedPhotoFile
     val fileSizeKb = (photoFile?.length() ?: 0L) / 1024L
 
@@ -144,7 +152,7 @@ fun InspectionFormScreen(
             }
         }
 
-        // 2. Vehicle Data Inputs
+        // 2. Vehicle Data Inputs (Hybrid Dropdown + Free-Text Brand & Model)
         Card(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = CardSurfaceWhite),
@@ -155,38 +163,34 @@ fun InspectionFormScreen(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Reference Model Selector
-                ExposedDropdownMenuBox(
-                    expanded = modelDropdownExpanded,
-                    onExpandedChange = { modelDropdownExpanded = !modelDropdownExpanded }
-                ) {
-                    OutlinedTextField(
-                        value = selectedModel?.displayTitle ?: "Pilih Model Referensi (#$selectedModelId)",
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Model Referensi Motor (/api/v1/motorcycle-models)") },
-                        trailingIcon = {
-                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = modelDropdownExpanded)
-                        },
-                        modifier = Modifier
-                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                            .fillMaxWidth()
-                    )
+                Text(
+                    text = "Identitas Merek & Tipe Motor",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = ZincTextPrimary
+                )
 
-                    ExposedDropdownMenu(
-                        expanded = modelDropdownExpanded,
-                        onDismissRequest = { modelDropdownExpanded = false }
-                    ) {
-                        models.forEach { m ->
-                            DropdownMenuItem(
-                                text = { Text(m.displayTitle, fontWeight = FontWeight.SemiBold) },
-                                onClick = {
-                                    selectedModelId = m.id
-                                    modelDropdownExpanded = false
-                                }
-                            )
-                        }
+                HybridVehicleModelInput(
+                    models = models,
+                    brandValue = brandInput,
+                    modelValue = modelInput,
+                    onBrandChange = {
+                        brandInput = it
+                        validationError = null
+                    },
+                    onModelChange = {
+                        modelInput = it
+                        validationError = null
                     }
+                )
+
+                if (validationError != null) {
+                    Text(
+                        text = validationError!!,
+                        color = CrimsonRedPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -241,8 +245,14 @@ fun InspectionFormScreen(
 
                 Button(
                     onClick = {
+                        if (resolvedSelection.brand.isBlank() || resolvedSelection.modelName.isBlank()) {
+                            validationError = "Merek dan tipe/model motor wajib diisi atau dipilih terlebih dahulu."
+                            return@Button
+                        }
                         onRunInspection(
-                            selectedModelId,
+                            resolvedSelection.motorcycleModelId,
+                            resolvedSelection.brand,
+                            resolvedSelection.modelName,
                             yearStr.toIntOrNull() ?: 2023,
                             odometerStr.toIntOrNull() ?: 10000,
                             taxStatus,

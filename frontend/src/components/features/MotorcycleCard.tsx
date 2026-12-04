@@ -198,7 +198,7 @@ export function MotorcycleCard({
                 {motorcycle.brand} • {motorcycle.model_name}
               </p>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-zinc-100 text-zinc-700 uppercase">
-                {motorcycle.engine_cc}cc
+                {motorcycle.engine_cc ? `${motorcycle.engine_cc}cc` : 'Custom'}
               </span>
             </div>
             <Link

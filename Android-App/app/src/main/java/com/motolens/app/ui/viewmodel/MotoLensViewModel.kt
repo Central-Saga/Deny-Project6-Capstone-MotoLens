@@ -37,6 +37,10 @@ data class MotoLensUiState(
     val capturedLatitude: Double? = null,
     val capturedLongitude: Double? = null,
     val capturedAccuracyM: Float? = null,
+    val inspectedModelId: Int? = null,
+    val inspectedBrand: String = "",
+    val inspectedModelName: String = "",
+    val inspectedYear: Int = 2023,
     val latestInspection: MotorcycleInspectionDto? = null,
     val isInspecting: Boolean = false,
     val isPublishing: Boolean = false,
@@ -297,7 +301,9 @@ class MotoLensViewModel(
     }
 
     fun runCameraInspection(
-        motorcycleModelId: Int,
+        motorcycleModelId: Int?,
+        brand: String,
+        modelName: String,
         year: Int,
         odometerKm: Int,
         taxStatus: String,
@@ -312,11 +318,31 @@ class MotoLensViewModel(
             return
         }
 
-        _uiState.update { it.copy(isInspecting = true, errorMessage = null) }
+        val cleanBrand = brand.trim()
+        val cleanModel = modelName.trim()
+        if (motorcycleModelId == null && (cleanBrand.isEmpty() || cleanModel.isEmpty())) {
+            _uiState.update {
+                it.copy(errorMessage = "Merek dan tipe/model motor wajib diisi atau dipilih dari daftar.")
+            }
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                isInspecting = true,
+                errorMessage = null,
+                inspectedModelId = motorcycleModelId,
+                inspectedBrand = cleanBrand,
+                inspectedModelName = cleanModel,
+                inspectedYear = year
+            )
+        }
         viewModelScope.launch {
             repository.inspectFromCameraX(
                 photoFile = photoFile,
                 motorcycleModelId = motorcycleModelId,
+                brand = cleanBrand.takeIf { it.isNotEmpty() },
+                modelName = cleanModel.takeIf { it.isNotEmpty() },
                 year = year,
                 odometerKm = odometerKm,
                 taxStatus = taxStatus,
@@ -329,6 +355,9 @@ class MotoLensViewModel(
                     it.copy(
                         isInspecting = false,
                         latestInspection = inspection,
+                        inspectedModelId = inspection.motorcycleModelId ?: motorcycleModelId,
+                        inspectedBrand = inspection.resolvedBrand ?: cleanBrand,
+                        inspectedModelName = inspection.resolvedVehicleModelName ?: cleanModel,
                         successMessage = "Inspeksi YOLOv8 selesai! Sertifikat ${inspection.certificateNumber} diterbitkan."
                     )
                 }
@@ -365,12 +394,23 @@ class MotoLensViewModel(
 
     fun publishListingFromInspection(
         inspectionId: Int,
+        motorcycleModelId: Int?,
+        brand: String,
+        modelName: String,
         title: String,
         description: String?,
         sellerPrice: Long,
         locationAddress: String,
         onPublished: () -> Unit
     ) {
+        val cleanBrand = brand.trim()
+        val cleanModel = modelName.trim()
+        if (motorcycleModelId == null && (cleanBrand.isEmpty() || cleanModel.isEmpty())) {
+            _uiState.update {
+                it.copy(errorMessage = "Merek dan tipe/model motor wajib diisi sebelum menerbitkan iklan.")
+            }
+            return
+        }
         if (title.isBlank() || sellerPrice < 500_000L || locationAddress.isBlank()) {
             _uiState.update {
                 it.copy(errorMessage = "Judul, harga jual (>= Rp 500.000), dan lokasi di Bali wajib diisi.")
@@ -382,6 +422,9 @@ class MotoLensViewModel(
         viewModelScope.launch {
             repository.publishMotorcycle(
                 inspectionId = inspectionId,
+                motorcycleModelId = motorcycleModelId,
+                brand = cleanBrand.takeIf { it.isNotEmpty() },
+                modelName = cleanModel.takeIf { it.isNotEmpty() },
                 title = title,
                 description = description,
                 sellerPrice = sellerPrice,

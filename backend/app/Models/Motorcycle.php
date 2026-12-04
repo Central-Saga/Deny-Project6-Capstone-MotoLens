@@ -54,6 +54,8 @@ class Motorcycle extends Model implements HasMedia
     protected $fillable = [
         'user_id',
         'motorcycle_model_id',
+        'custom_brand',
+        'custom_model_name',
         'title',
         'description',
         'year',
@@ -196,12 +198,22 @@ class Motorcycle extends Model implements HasMedia
 
     public function scopeOfBrand(Builder $query, string $brand): Builder
     {
-        return $query->whereHas('motorcycleModel', fn (Builder $q) => $q->where('brand', $brand));
+        $lower = mb_strtolower(trim($brand));
+
+        return $query->where(function (Builder $q) use ($lower) {
+            $q->whereRaw('LOWER(custom_brand) = ?', [$lower])
+                ->orWhereHas('motorcycleModel', fn (Builder $m) => $m->whereRaw('LOWER(brand) = ?', [$lower]));
+        });
     }
 
     public function scopeOfModelName(Builder $query, string $modelName): Builder
     {
-        return $query->whereHas('motorcycleModel', fn (Builder $q) => $q->where('model_name', 'like', "%{$modelName}%"));
+        $like = '%'.mb_strtolower(trim($modelName)).'%';
+
+        return $query->where(function (Builder $q) use ($like) {
+            $q->whereRaw('LOWER(custom_model_name) LIKE ?', [$like])
+                ->orWhereHas('motorcycleModel', fn (Builder $m) => $m->whereRaw('LOWER(model_name) LIKE ?', [$like]));
+        });
     }
 
     public function scopeOfYear(Builder $query, int $year): Builder
@@ -242,10 +254,28 @@ class Motorcycle extends Model implements HasMedia
         return $query->where(function (Builder $q) use ($like) {
             $q->whereRaw('LOWER(title) LIKE ?', [$like])
                 ->orWhereRaw('LOWER(description) LIKE ?', [$like])
+                ->orWhereRaw('LOWER(custom_brand) LIKE ?', [$like])
+                ->orWhereRaw('LOWER(custom_model_name) LIKE ?', [$like])
                 ->orWhereHas('motorcycleModel', fn (Builder $m) => $m
                     ->whereRaw('LOWER(brand) LIKE ?', [$like])
                     ->orWhereRaw('LOWER(model_name) LIKE ?', [$like]));
         });
+    }
+
+    /** Merek aktual unit motor (master model atau input kustom bebas). */
+    public function resolvedBrand(): ?string
+    {
+        $custom = trim((string) ($this->custom_brand ?? ''));
+
+        return $custom !== '' ? $custom : $this->motorcycleModel?->brand;
+    }
+
+    /** Nama tipe/model aktual unit motor (master model atau input kustom bebas). */
+    public function resolvedModelName(): ?string
+    {
+        $custom = trim((string) ($this->custom_model_name ?? ''));
+
+        return $custom !== '' ? $custom : $this->motorcycleModel?->model_name;
     }
 
     /** sort = newest | price_asc | price_desc (PRD Bab 6.3). */

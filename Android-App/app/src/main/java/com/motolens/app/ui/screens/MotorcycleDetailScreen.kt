@@ -153,7 +153,11 @@ fun MotorcycleDetailScreen(
                     }
 
                     Text(
-                        text = "${detail.brand} ${detail.modelName} (${detail.engineCc}cc)",
+                        text = if ((detail.engineCc ?: 0) > 0) {
+                            "${detail.brand} ${detail.modelName} (${detail.engineCc}cc)"
+                        } else {
+                            "${detail.brand} ${detail.modelName}"
+                        },
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Black,
                         color = CrimsonRedPrimary

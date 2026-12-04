@@ -647,6 +647,12 @@ export default function AdminDashboardPage() {
                           <span className="text-xs font-black text-white">
                             #{unit.id} — {unit.title}
                           </span>
+                          {(unit.brand || unit.model_name) && (
+                            <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                              {[unit.brand, unit.model_name].filter(Boolean).join(' ')}
+                              {unit.is_custom_model ? ' (Kustom)' : ''}
+                            </span>
+                          )}
                           <PriceBadge label={unit.price_label} />
                           <span
                             className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${
@@ -1324,7 +1330,10 @@ export default function AdminDashboardPage() {
                           Merek & Model
                         </span>
                         <span className="font-bold text-white">
-                          {selectedUnit.brand} {selectedUnit.model_name}
+                          {[selectedUnit.brand, selectedUnit.model_name]
+                            .filter(Boolean)
+                            .join(' ') || '-'}
+                          {selectedUnit.is_custom_model ? ' (Kustom)' : ''}
                         </span>
                       </div>
                       <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
@@ -1332,7 +1341,10 @@ export default function AdminDashboardPage() {
                           Tahun & Mesin
                         </span>
                         <span className="font-bold text-white">
-                          {selectedUnit.year} • {selectedUnit.engine_cc}cc
+                          {selectedUnit.year}
+                          {selectedUnit.engine_cc
+                            ? ` • ${selectedUnit.engine_cc}cc`
+                            : ' • Model Kustom'}
                         </span>
                       </div>
                       <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">

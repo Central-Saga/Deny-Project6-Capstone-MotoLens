@@ -77,4 +77,22 @@ class MotorcycleModel extends Model
     {
         return "{$this->brand} {$this->model_name}";
     }
+
+    /**
+     * Cari referensi model master secara case-insensitive berdasarkan merek & nama tipe/model.
+     */
+    public static function findByBrandAndName(?string $brand, ?string $modelName): ?self
+    {
+        $cleanBrand = trim((string) $brand);
+        $cleanModel = trim((string) $modelName);
+
+        if ($cleanBrand === '' || $cleanModel === '') {
+            return null;
+        }
+
+        return static::query()
+            ->whereRaw('LOWER(brand) = ?', [mb_strtolower($cleanBrand)])
+            ->whereRaw('LOWER(model_name) = ?', [mb_strtolower($cleanModel)])
+            ->first();
+    }
 }

@@ -154,7 +154,7 @@ class AdminController extends Controller
         $perPage = min(50, max(1, (int) $request->query('per_page', 15)));
         $status = $request->query('moderation_status');
 
-        $query = Motorcycle::with(['motorcycleModel', 'seller', 'media'])->latest('id');
+        $query = Motorcycle::with(['motorcycleModel', 'seller', 'latestInspection', 'media'])->latest('id');
 
         if ($status) {
             $query->where('moderation_status', $status);

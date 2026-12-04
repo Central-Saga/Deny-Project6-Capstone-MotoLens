@@ -56,8 +56,8 @@ class InquiryResource extends JsonResource
             'motorcycle' => $motorcycle ? [
                 'id' => $motorcycle->id,
                 'title' => $motorcycle->title,
-                'brand' => $motorcycle->motorcycleModel?->brand,
-                'model_name' => $motorcycle->motorcycleModel?->model_name,
+                'brand' => $motorcycle->resolvedBrand(),
+                'model_name' => $motorcycle->resolvedModelName(),
                 'year' => $motorcycle->year,
                 'seller_price' => $motorcycle->seller_price,
                 'location_address' => $motorcycle->location_address,

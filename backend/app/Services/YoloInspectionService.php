@@ -37,16 +37,38 @@ class YoloInspectionService
     public function inspect(
         UploadedFile|string $photo,
         int $userId,
-        int $motorcycleModelId,
+        ?int $motorcycleModelId,
         int $year,
         int $odometerKm,
         TaxStatus|string $taxStatus,
         ?int $sellerPrice = null,
         SourceType|string $sourceType = SourceType::WebUpload,
-        array $metadata = []
+        array $metadata = [],
+        ?string $brand = null,
+        ?string $modelName = null
     ): MotorcycleInspection {
         $sourceTypeEnum = $sourceType instanceof SourceType ? $sourceType : SourceType::from($sourceType);
         $taxStatusEnum = $taxStatus instanceof TaxStatus ? $taxStatus : TaxStatus::from($taxStatus);
+
+        // Selesaikan identitas model motor (master referensi atau ketikan bebas/kustom)
+        $motorcycleModel = null;
+        $customBrand = null;
+        $customModelName = null;
+
+        if ($motorcycleModelId !== null) {
+            $motorcycleModel = MotorcycleModel::findOrFail($motorcycleModelId);
+        } else {
+            $cleanBrand = trim((string) $brand);
+            $cleanModel = trim((string) $modelName);
+            $matchedModel = MotorcycleModel::findByBrandAndName($cleanBrand, $cleanModel);
+
+            if ($matchedModel !== null) {
+                $motorcycleModel = $matchedModel;
+            } else {
+                $customBrand = $cleanBrand !== '' ? $cleanBrand : null;
+                $customModelName = $cleanModel !== '' ? $cleanModel : null;
+            }
+        }
 
         $modelConfig = config('motolens.ml');
         $modelPath = $modelConfig['model_path'] ?? storage_path('app/ml/model_damage.onnx');
@@ -87,6 +109,9 @@ class YoloInspectionService
         // Buat record inspeksi dengan status processing
         $inspection = MotorcycleInspection::create([
             'user_id' => $userId,
+            'motorcycle_model_id' => $motorcycleModel?->id,
+            'custom_brand' => $motorcycleModel ? null : $customBrand,
+            'custom_model_name' => $motorcycleModel ? null : $customModelName,
             'model_name' => $modelConfig['model_name'] ?? 'model_damage',
             'model_version' => $modelConfig['model_version'] ?? 'optimized_v2',
             'model_sha256' => $expectedSha256,
@@ -186,9 +211,20 @@ class YoloInspectionService
         $imageDims = $inferenceData['image'] ?? [];
 
         // Hitung estimasi harga transparan via PriceEstimationService
-        $motorcycleModel = MotorcycleModel::findOrFail($motorcycleModelId);
+        // Untuk model kustom yang tidak ada di master referensi, gunakan harga input penjual
+        // atau rata-rata referensi pasar (fallback 20 jt) tanpa pernah menimpa merek/model user.
+        $referenceStandardPrice = $motorcycleModel?->standard_price;
+        if (! $referenceStandardPrice || $referenceStandardPrice <= 0) {
+            if ($sellerPrice !== null && $sellerPrice > 0) {
+                $referenceStandardPrice = $sellerPrice;
+            } else {
+                $avgPrice = (int) round((float) MotorcycleModel::query()->avg('standard_price'));
+                $referenceStandardPrice = $avgPrice > 0 ? $avgPrice : 20_000_000;
+            }
+        }
+
         $priceCalculation = $this->priceEstimationService->calculate(
-            standardPrice: $motorcycleModel->standard_price,
+            standardPrice: $referenceStandardPrice,
             vehicleYear: $year,
             odometerKm: $odometerKm,
             taxStatus: $taxStatusEnum,
@@ -199,6 +235,12 @@ class YoloInspectionService
             ],
             sellerPrice: $sellerPrice
         );
+
+        // Simpan identitas merek & model aktual di snapshot agar persisten saat penerbitan listing
+        $priceCalculation['motorcycle_model_id'] = $motorcycleModel?->id;
+        $priceCalculation['brand'] = $motorcycleModel?->brand ?? $customBrand;
+        $priceCalculation['model_name'] = $motorcycleModel?->model_name ?? $customModelName;
+        $priceCalculation['is_custom_model'] = $motorcycleModel === null;
 
         $basePrice = (int) ($priceCalculation['base_depreciated_price'] ?? 0);
         $mlPredictedPrice = (int) ($priceCalculation['estimated_price'] ?? 0);

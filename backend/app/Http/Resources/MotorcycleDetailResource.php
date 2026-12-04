@@ -106,14 +106,16 @@ class MotorcycleDetailResource extends JsonResource
 
         return [
             'id' => $this->id,
+            'motorcycle_model_id' => $this->motorcycle_model_id,
             'title' => $this->title,
             'description' => $this->description,
             'model' => new MotorcycleModelResource($this->whenLoaded('motorcycleModel')),
-            'brand' => $this->motorcycleModel?->brand,
-            'model_name' => $this->motorcycleModel?->model_name,
+            'brand' => $this->resolvedBrand(),
+            'model_name' => $this->resolvedModelName(),
+            'is_custom_model' => $this->motorcycle_model_id === null,
             'category' => $this->motorcycleModel?->category instanceof \BackedEnum
                 ? $this->motorcycleModel->category->value
-                : $this->motorcycleModel?->category,
+                : ($this->motorcycleModel?->category ?? 'lainnya'),
             'engine_cc' => $this->motorcycleModel?->engine_cc,
             'year' => $this->year,
             'odometer_km' => $this->odometer_km,
@@ -161,7 +163,7 @@ class MotorcycleDetailResource extends JsonResource
      */
     protected function resolvePriceBreakdown(?MotorcycleInspection $inspection): array
     {
-        $stdPrice = (int) ($this->motorcycleModel?->standard_price ?? $this->base_depreciated_price);
+        $stdPrice = (int) ($this->motorcycleModel?->standard_price ?? $this->base_depreciated_price ?? $this->seller_price);
         $snapshot = $inspection?->price_calculation_snapshot;
 
         if ($snapshot && is_array($snapshot) && isset($snapshot['standard_price'])) {
