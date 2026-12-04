@@ -7,10 +7,16 @@ import com.motolens.app.data.model.*
 import com.motolens.app.data.remote.MotoLensApiService
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import com.motolens.app.util.Formatters
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import retrofit2.Response
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 class MotoLensRepository(
     private val apiService: MotoLensApiService,
@@ -29,6 +35,41 @@ class MotoLensRepository(
     suspend fun checkServerHealth(): Result<HealthCheckDataDto> = safeApiCall {
         apiService.getHealth()
     }
+
+    /**
+     * Menguji konektivitas kandidat Base URL secara sementara TANPA menimpa URL aktif di SessionManager.
+     */
+    suspend fun checkServerHealthAt(candidateUrl: String): Result<HealthCheckDataDto> =
+        withContext(Dispatchers.IO) {
+            try {
+                val normalized = Formatters.normalizeBaseUrl(candidateUrl)
+                val probeClient = OkHttpClient.Builder()
+                    .connectTimeout(10, TimeUnit.SECONDS)
+                    .readTimeout(10, TimeUnit.SECONDS)
+                    .build()
+                val req = Request.Builder()
+                    .url("${normalized}health")
+                    .header("Accept", "application/json")
+                    .get()
+                    .build()
+                probeClient.newCall(req).execute().use { resp ->
+                    val raw = resp.body?.string().orEmpty()
+                    if (resp.isSuccessful && raw.isNotBlank()) {
+                        val type = object : TypeToken<ApiResponse<HealthCheckDataDto>>() {}.type
+                        val parsed: ApiResponse<HealthCheckDataDto>? = gson.fromJson(raw, type)
+                        if (parsed?.success == true && parsed.data != null) {
+                            Result.success(parsed.data)
+                        } else {
+                            Result.failure(Exception(parsed?.message?.ifBlank { "Respons health tidak valid" } ?: "Respons health tidak valid"))
+                        }
+                    } else {
+                        Result.failure(Exception("HTTP ${resp.code}: ${resp.message.ifBlank { "Server tidak merespons" }}"))
+                    }
+                }
+            } catch (e: Exception) {
+                Result.failure(Exception(e.localizedMessage ?: "Tidak dapat terhubung ke server."))
+            }
+        }
 
     suspend fun login(email: String, password: String): Result<UserDto> {
         val res = safeApiCall {

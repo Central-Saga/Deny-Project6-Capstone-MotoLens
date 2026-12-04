@@ -187,6 +187,7 @@ class AdminController extends Controller
         $reason = $validated['rejection_reason'] ?? null;
 
         $motorcycle->moderation_status = $newStatus;
+        $motorcycle->rejection_reason = $newStatus === ModerationStatus::Rejected ? $reason : null;
         $motorcycle->save();
 
         // Invalidate cache katalog & dashboard admin

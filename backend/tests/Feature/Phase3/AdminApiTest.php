@@ -154,16 +154,32 @@ class AdminApiTest extends TestCase
         $this->assertSame(ModerationStatus::Approved, $motorcycle->fresh()->moderation_status);
 
         // Reject listing
+        $rejectionReason = 'Foto plat nomor dan bodi samping tidak jelas.';
         $resReject = $this->withHeader('Authorization', "Bearer {$adminToken}")
             ->patchJson("/api/v1/admin/motorcycles/{$motorcycle->id}/moderation", [
                 'moderation_status' => 'rejected',
-                'rejection_reason' => 'Foto plat nomor dan bodi samping tidak jelas.',
+                'rejection_reason' => $rejectionReason,
             ]);
 
         $resReject->assertStatus(200)
-            ->assertJsonPath('data.moderation_status', 'rejected');
+            ->assertJsonPath('data.moderation_status', 'rejected')
+            ->assertJsonPath('data.rejection_reason', $rejectionReason);
 
-        $this->assertSame(ModerationStatus::Rejected, $motorcycle->fresh()->moderation_status);
+        $freshRejected = $motorcycle->fresh();
+        $this->assertSame(ModerationStatus::Rejected, $freshRejected->moderation_status);
+        $this->assertSame($rejectionReason, $freshRejected->rejection_reason);
+
+        // Re-approve clears rejection_reason
+        $resReApprove = $this->withHeader('Authorization', "Bearer {$adminToken}")
+            ->patchJson("/api/v1/admin/motorcycles/{$motorcycle->id}/moderation", [
+                'moderation_status' => 'approved',
+            ]);
+
+        $resReApprove->assertStatus(200)
+            ->assertJsonPath('data.moderation_status', 'approved')
+            ->assertJsonPath('data.rejection_reason', null);
+
+        $this->assertNull($motorcycle->fresh()->rejection_reason);
     }
 
     public function test_admin_can_crud_master_motorcycle_models(): void

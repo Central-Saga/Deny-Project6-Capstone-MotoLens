@@ -78,6 +78,7 @@ class Motorcycle extends Model implements HasMedia
         'verification_status',
         'status',
         'moderation_status',
+        'rejection_reason',
     ];
 
     protected function casts(): array
@@ -308,7 +309,7 @@ class Motorcycle extends Model implements HasMedia
             ->useLogName('motorcycle')
             ->logOnly([
                 'title', 'seller_price', 'price_label', 'condition_grade',
-                'status', 'moderation_status', 'verification_status',
+                'status', 'moderation_status', 'rejection_reason', 'verification_status',
             ])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs();

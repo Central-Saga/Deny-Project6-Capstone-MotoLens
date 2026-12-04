@@ -59,6 +59,7 @@ export interface MotorcycleListItem {
   location_address: string;
   status: ListingStatus | string;
   moderation_status: ModerationStatus | string;
+  rejection_reason?: string | null;
   verification_status: VerificationStatus | string;
   source_type?: SourceType | string;
   is_camera_verified: boolean;

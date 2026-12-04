@@ -196,7 +196,7 @@ export default function AdminDashboardPage() {
         rejection_reason:
           status === 'rejected'
             ? customRejectionReason?.trim() ||
-              'Data atau foto belum memenuhi standar verifikasi MotoLens.'
+            'Data atau foto belum memenuhi standar verifikasi MotoLens.'
             : undefined,
       });
       setBanner({
@@ -362,11 +362,10 @@ export default function AdminDashboardPage() {
         {/* Banner Notifikasi Aksi Admin */}
         {banner && (
           <div
-            className={`p-4 rounded-2xl border flex items-center justify-between text-xs font-semibold ${
-              banner.type === 'success'
-                ? 'bg-emerald-950/60 border-emerald-800 text-emerald-200'
-                : 'bg-rose-950/60 border-rose-800 text-rose-200'
-            }`}
+            className={`p-4 rounded-2xl border flex items-center justify-between text-xs font-semibold ${banner.type === 'success'
+              ? 'bg-emerald-950/60 border-emerald-800 text-emerald-200'
+              : 'bg-rose-950/60 border-rose-800 text-rose-200'
+              }`}
           >
             <span>{banner.text}</span>
             <button type="button" onClick={() => setBanner(null)}>
@@ -566,33 +565,30 @@ export default function AdminDashboardPage() {
                 <button
                   type="button"
                   onClick={() => setModFilter('')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
-                    modFilter === ''
-                      ? 'bg-rose-600 text-white'
-                      : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
-                  }`}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${modFilter === ''
+                    ? 'bg-rose-600 text-white'
+                    : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                    }`}
                 >
                   Semua
                 </button>
                 <button
                   type="button"
                   onClick={() => setModFilter('pending')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
-                    modFilter === 'pending'
-                      ? 'bg-amber-600 text-white'
-                      : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
-                  }`}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${modFilter === 'pending'
+                    ? 'bg-amber-600 text-white'
+                    : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                    }`}
                 >
                   Pending ({pendingModerationCount})
                 </button>
                 <button
                   type="button"
                   onClick={() => setModFilter('approved')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
-                    modFilter === 'approved'
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
-                  }`}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${modFilter === 'approved'
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                    }`}
                 >
                   Disetujui
                 </button>
@@ -632,14 +628,14 @@ export default function AdminDashboardPage() {
                         )}
                         {(unit.is_camera_verified ||
                           unit.source_type === 'android_camera') && (
-                          <span
-                            className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-emerald-600/90 text-[9px] font-black text-white inline-flex items-center gap-0.5"
-                            title="Foto Kamera Android Terverifikasi"
-                          >
-                            <Camera className="w-2.5 h-2.5" />
-                            <span>Android</span>
-                          </span>
-                        )}
+                            <span
+                              className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-emerald-600/90 text-[9px] font-black text-white inline-flex items-center gap-0.5"
+                              title="Foto Kamera Android Terverifikasi"
+                            >
+                              <Camera className="w-2.5 h-2.5" />
+                              <span>Android</span>
+                            </span>
+                          )}
                       </button>
 
                       <div className="space-y-1.5 min-w-0 flex-1">
@@ -655,13 +651,12 @@ export default function AdminDashboardPage() {
                           )}
                           <PriceBadge label={unit.price_label} />
                           <span
-                            className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${
-                              unit.moderation_status === 'approved'
-                                ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                                : unit.moderation_status === 'pending'
+                            className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${unit.moderation_status === 'approved'
+                              ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                              : unit.moderation_status === 'pending'
                                 ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
                                 : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
-                            }`}
+                              }`}
                           >
                             {unit.moderation_status}
                           </span>
@@ -988,13 +983,12 @@ export default function AdminDashboardPage() {
                         {rep.reason}
                       </span>
                       <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
-                          rep.status === 'open'
-                            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                            : rep.status === 'resolved'
+                        className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${rep.status === 'open'
+                          ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                          : rep.status === 'resolved'
                             ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                             : 'bg-slate-800 text-slate-300'
-                        }`}
+                          }`}
                       >
                         {rep.status}
                       </span>
@@ -1061,13 +1055,12 @@ export default function AdminDashboardPage() {
                         {fb.feedback_type}
                       </span>
                       <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
-                          fb.review_status === 'pending'
-                            ? 'bg-amber-500/20 text-amber-300'
-                            : fb.review_status === 'accepted'
+                        className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${fb.review_status === 'pending'
+                          ? 'bg-amber-500/20 text-amber-300'
+                          : fb.review_status === 'accepted'
                             ? 'bg-emerald-500/20 text-emerald-300'
                             : 'bg-rose-500/20 text-rose-300'
-                        }`}
+                          }`}
                       >
                         {fb.review_status}
                       </span>
@@ -1208,13 +1201,12 @@ export default function AdminDashboardPage() {
                       Inspeksi Moderasi #{selectedUnit.id}
                     </span>
                     <span
-                      className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${
-                        selectedUnit.moderation_status === 'approved'
-                          ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                          : selectedUnit.moderation_status === 'pending'
+                      className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${selectedUnit.moderation_status === 'approved'
+                        ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                        : selectedUnit.moderation_status === 'pending'
                           ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
                           : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
-                      }`}
+                        }`}
                     >
                       {selectedUnit.moderation_status}
                     </span>
@@ -1255,11 +1247,11 @@ export default function AdminDashboardPage() {
                     )}
                     {(latestInspection?.certificate_number ||
                       cert?.certificate_number) && (
-                      <span className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-mono text-indigo-300">
-                        {latestInspection?.certificate_number ||
-                          cert?.certificate_number}
-                      </span>
-                    )}
+                        <span className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-mono text-indigo-300">
+                          {latestInspection?.certificate_number ||
+                            cert?.certificate_number}
+                        </span>
+                      )}
                   </div>
                   <div className="text-[11px] text-slate-400">
                     Dibuat: {formatDateTimeWita(selectedUnit.created_at)}
@@ -1455,6 +1447,21 @@ export default function AdminDashboardPage() {
                     </p>
                   </div>
                 )}
+
+                {/* Stored Rejection Reason (when already rejected) */}
+                {selectedUnit.moderation_status === 'rejected' &&
+                  (selectedDetail?.rejection_reason ||
+                    selectedUnit.rejection_reason) && (
+                    <div className="p-4 rounded-2xl bg-rose-950/60 border border-rose-800/80 space-y-1 text-xs">
+                      <p className="font-extrabold uppercase tracking-wider text-rose-300 text-[10px]">
+                        Alasan Penolakan Tersimpan
+                      </p>
+                      <p className="text-rose-100 leading-relaxed">
+                        {selectedDetail?.rejection_reason ||
+                          selectedUnit.rejection_reason}
+                      </p>
+                    </div>
+                  )}
 
                 {/* Optional Rejection Reason Input */}
                 {selectedUnit.moderation_status !== 'rejected' && (

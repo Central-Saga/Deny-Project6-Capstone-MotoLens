@@ -5,11 +5,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -41,6 +43,16 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
 
     var showServerDialog by remember { mutableStateOf(false) }
 
+    fun navigateTopLevelTab(route: String) {
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
     Scaffold(
         topBar = {
             // Global Feedback Banner for errors or success messages
@@ -56,7 +68,8 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = msg,
@@ -75,97 +88,94 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
             }
         },
         bottomBar = {
-            NavigationBar(
-                containerColor = CarbonBlack,
-                contentColor = Color.White
-            ) {
-                NavigationBarItem(
-                    selected = currentRoute == Routes.CATALOG || currentRoute == Routes.DETAIL,
-                    onClick = {
-                        navController.navigate(Routes.CATALOG) {
-                            launchSingleTop = true
-                        }
-                    },
-                    icon = { Icon(Icons.Default.TwoWheeler, contentDescription = "Showroom") },
-                    label = { Text("Showroom", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Color.White,
-                        selectedTextColor = CrimsonRedPrimary,
-                        indicatorColor = CrimsonRedPrimary,
-                        unselectedIconColor = Color(0xFFA1A1AA),
-                        unselectedTextColor = Color(0xFFA1A1AA)
+            // Sembunyikan Bottom Navigation Bar saat berada di layar kamera penuh (CAMERA_SCANNER)
+            if (currentRoute != Routes.CAMERA_SCANNER) {
+                NavigationBar(
+                    containerColor = CarbonBlack,
+                    contentColor = Color.White
+                ) {
+                    NavigationBarItem(
+                        selected = currentRoute == Routes.CATALOG || currentRoute == Routes.DETAIL,
+                        onClick = { navigateTopLevelTab(Routes.CATALOG) },
+                        icon = { Icon(Icons.Default.TwoWheeler, contentDescription = "Showroom") },
+                        label = { Text("Showroom", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color.White,
+                            selectedTextColor = CrimsonRedPrimary,
+                            indicatorColor = CrimsonRedPrimary,
+                            unselectedIconColor = Color(0xFFA1A1AA),
+                            unselectedTextColor = Color(0xFFA1A1AA)
+                        )
                     )
-                )
 
-                NavigationBarItem(
-                    selected = currentRoute == Routes.CAMERA_SCANNER ||
-                        currentRoute == Routes.INSPECTION_FORM ||
-                        currentRoute == Routes.INSPECTION_RESULT,
-                    onClick = {
-                        if (!uiState.isAuthenticated) {
-                            navController.navigate(Routes.LOGIN)
-                        } else {
-                            navController.navigate(Routes.CAMERA_SCANNER) {
-                                launchSingleTop = true
-                            }
-                        }
-                    },
-                    icon = { Icon(Icons.Default.CameraAlt, contentDescription = "CameraX AI") },
-                    label = { Text("Inspeksi AI", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Color.White,
-                        selectedTextColor = CrimsonRedPrimary,
-                        indicatorColor = CrimsonRedPrimary,
-                        unselectedIconColor = Color(0xFFA1A1AA),
-                        unselectedTextColor = Color(0xFFA1A1AA)
-                    )
-                )
-
-                NavigationBarItem(
-                    selected = currentRoute == Routes.GARAGE || currentRoute == Routes.LOGIN,
-                    onClick = {
-                        if (uiState.isAuthenticated) {
-                            viewModel.refreshGarageAndActivity()
-                            navController.navigate(Routes.GARAGE) {
-                                launchSingleTop = true
-                            }
-                        } else {
-                            navController.navigate(Routes.LOGIN) {
-                                launchSingleTop = true
-                            }
-                        }
-                    },
-                    icon = {
-                        BadgedBox(
-                            badge = {
-                                if (uiState.unreadNotificationCount > 0) {
-                                    Badge(containerColor = CrimsonRedPrimary) {
-                                        Text(uiState.unreadNotificationCount.toString())
-                                    }
+                    NavigationBarItem(
+                        selected = currentRoute == Routes.CAMERA_SCANNER ||
+                            currentRoute == Routes.INSPECTION_FORM ||
+                            currentRoute == Routes.INSPECTION_RESULT,
+                        onClick = {
+                            if (!uiState.isAuthenticated) {
+                                navigateTopLevelTab(Routes.LOGIN)
+                            } else {
+                                navController.navigate(Routes.CAMERA_SCANNER) {
+                                    launchSingleTop = true
                                 }
                             }
-                        ) {
-                            Icon(
-                                imageVector = if (uiState.isAuthenticated) Icons.Default.Garage else Icons.Default.Person,
-                                contentDescription = "Garasi"
-                            )
-                        }
-                    },
-                    label = {
-                        Text(
-                            text = if (uiState.isAuthenticated) "Garasi Saya" else "Login",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
+                        },
+                        icon = { Icon(Icons.Default.CameraAlt, contentDescription = "CameraX AI") },
+                        label = { Text("Inspeksi AI", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color.White,
+                            selectedTextColor = CrimsonRedPrimary,
+                            indicatorColor = CrimsonRedPrimary,
+                            unselectedIconColor = Color(0xFFA1A1AA),
+                            unselectedTextColor = Color(0xFFA1A1AA)
                         )
-                    },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Color.White,
-                        selectedTextColor = CrimsonRedPrimary,
-                        indicatorColor = CrimsonRedPrimary,
-                        unselectedIconColor = Color(0xFFA1A1AA),
-                        unselectedTextColor = Color(0xFFA1A1AA)
                     )
-                )
+
+                    NavigationBarItem(
+                        selected = currentRoute == Routes.GARAGE ||
+                            currentRoute == Routes.LOGIN ||
+                            currentRoute == Routes.REGISTER,
+                        onClick = {
+                            if (uiState.isAuthenticated) {
+                                viewModel.refreshGarageAndActivity()
+                                navigateTopLevelTab(Routes.GARAGE)
+                            } else {
+                                navigateTopLevelTab(Routes.LOGIN)
+                            }
+                        },
+                        icon = {
+                            BadgedBox(
+                                badge = {
+                                    if (uiState.unreadNotificationCount > 0) {
+                                        Badge(containerColor = CrimsonRedPrimary) {
+                                            Text(uiState.unreadNotificationCount.toString())
+                                        }
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = if (uiState.isAuthenticated) Icons.Default.Garage else Icons.Default.Person,
+                                    contentDescription = "Garasi"
+                                )
+                            }
+                        },
+                        label = {
+                            Text(
+                                text = if (uiState.isAuthenticated) "Garasi Saya" else "Login",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color.White,
+                            selectedTextColor = CrimsonRedPrimary,
+                            indicatorColor = CrimsonRedPrimary,
+                            unselectedIconColor = Color(0xFFA1A1AA),
+                            unselectedTextColor = Color(0xFFA1A1AA)
+                        )
+                    )
+                }
             }
         }
     ) { innerPadding ->
@@ -183,13 +193,17 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
                     onRefreshCatalog = { viewModel.loadCatalog() },
                     onSelectMotorcycle = { id ->
                         viewModel.loadMotorcycleDetail(id)
-                        navController.navigate(Routes.DETAIL)
+                        navController.navigate(Routes.DETAIL) {
+                            launchSingleTop = true
+                        }
                     },
                     onOpenCameraScanner = {
                         if (uiState.isAuthenticated) {
-                            navController.navigate(Routes.CAMERA_SCANNER)
+                            navController.navigate(Routes.CAMERA_SCANNER) {
+                                launchSingleTop = true
+                            }
                         } else {
-                            navController.navigate(Routes.LOGIN)
+                            navigateTopLevelTab(Routes.LOGIN)
                         }
                     },
                     onOpenServerDialog = { showServerDialog = true }
@@ -200,16 +214,26 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
                 MotorcycleDetailScreen(
                     uiState = uiState,
                     onBack = { navController.popBackStack() },
+                    onRetry = { viewModel.retryMotorcycleDetail() },
+                    onRequireLogin = {
+                        navController.navigate(Routes.LOGIN) {
+                            launchSingleTop = true
+                        }
+                    },
                     onToggleFavorite = { id ->
                         if (!uiState.isAuthenticated) {
-                            navController.navigate(Routes.LOGIN)
+                            navController.navigate(Routes.LOGIN) {
+                                launchSingleTop = true
+                            }
                         } else {
                             viewModel.toggleFavorite(id)
                         }
                     },
                     onSubmitInquiry = { id, date, price, notes ->
                         if (!uiState.isAuthenticated) {
-                            navController.navigate(Routes.LOGIN)
+                            navController.navigate(Routes.LOGIN) {
+                                launchSingleTop = true
+                            }
                         } else {
                             viewModel.submitSurveyInquiry(id, date, price, notes)
                         }
@@ -219,9 +243,16 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
 
             composable(Routes.CAMERA_SCANNER) {
                 CameraInspectionScreen(
+                    onBack = {
+                        if (!navController.popBackStack()) {
+                            navigateTopLevelTab(Routes.CATALOG)
+                        }
+                    },
                     onPhotoCaptured = { file, lat, lng, acc ->
                         viewModel.onCameraPhotoCaptured(file, lat, lng, acc)
-                        navController.navigate(Routes.INSPECTION_FORM)
+                        navController.navigate(Routes.INSPECTION_FORM) {
+                            launchSingleTop = true
+                        }
                     }
                 )
             }
@@ -229,7 +260,13 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
             composable(Routes.INSPECTION_FORM) {
                 InspectionFormScreen(
                     uiState = uiState,
-                    onRetakePhoto = { navController.popBackStack() },
+                    onRetakePhoto = {
+                        if (!navController.popBackStack()) {
+                            navController.navigate(Routes.CAMERA_SCANNER) {
+                                launchSingleTop = true
+                            }
+                        }
+                    },
                     onReloadModels = { viewModel.loadReferenceModels() },
                     onRunInspection = { modelId, brand, modelName, year, odo, tax, sellerPrice ->
                         viewModel.runCameraInspection(
@@ -241,7 +278,9 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
                             taxStatus = tax,
                             sellerPrice = sellerPrice,
                             onSuccess = {
-                                navController.navigate(Routes.INSPECTION_RESULT)
+                                navController.navigate(Routes.INSPECTION_RESULT) {
+                                    launchSingleTop = true
+                                }
                             }
                         )
                     }
@@ -251,6 +290,11 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
             composable(Routes.INSPECTION_RESULT) {
                 InspectionResultScreen(
                     uiState = uiState,
+                    onBack = {
+                        if (!navController.popBackStack()) {
+                            navigateTopLevelTab(Routes.CATALOG)
+                        }
+                    },
                     onReloadModels = { viewModel.loadReferenceModels() },
                     onSubmitFeedback = { id, type, comment ->
                         viewModel.submitInspectionFeedback(id, type, comment)
@@ -267,7 +311,10 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
                             locationAddress = loc,
                             onPublished = {
                                 navController.navigate(Routes.GARAGE) {
-                                    popUpTo(Routes.CATALOG)
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
                                 }
                             }
                         )
@@ -279,6 +326,12 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
                 GarageAndActivityScreen(
                     uiState = uiState,
                     onRefresh = { viewModel.refreshGarageAndActivity() },
+                    onSelectMotorcycle = { id ->
+                        viewModel.loadMotorcycleDetail(id)
+                        navController.navigate(Routes.DETAIL) {
+                            launchSingleTop = true
+                        }
+                    },
                     onUpdateMotorcycle = { id, price, status ->
                         viewModel.updateMyMotorcycle(id, price, status)
                     },
@@ -295,10 +348,14 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
                         viewModel.markAllNotificationsRead()
                     },
                     onOpenServerDialog = { showServerDialog = true },
+                    onShowError = { msg -> viewModel.showErrorMessage(msg) },
                     onLogout = {
                         viewModel.logout()
                         navController.navigate(Routes.LOGIN) {
-                            popUpTo(Routes.CATALOG)
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                inclusive = false
+                            }
+                            launchSingleTop = true
                         }
                     }
                 )
@@ -311,10 +368,15 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
                         viewModel.login(email, password) {
                             navController.navigate(Routes.CATALOG) {
                                 popUpTo(Routes.CATALOG) { inclusive = true }
+                                launchSingleTop = true
                             }
                         }
                     },
-                    onNavigateToRegister = { navController.navigate(Routes.REGISTER) },
+                    onNavigateToRegister = {
+                        navController.navigate(Routes.REGISTER) {
+                            launchSingleTop = true
+                        }
+                    },
                     onOpenServerDialog = { showServerDialog = true }
                 )
             }
@@ -326,10 +388,16 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
                         viewModel.register(name, email, pass, phone) {
                             navController.navigate(Routes.CATALOG) {
                                 popUpTo(Routes.CATALOG) { inclusive = true }
+                                launchSingleTop = true
                             }
                         }
                     },
-                    onNavigateToLogin = { navController.popBackStack() }
+                    onNavigateToLogin = {
+                        if (!navController.popBackStack()) {
+                            navigateTopLevelTab(Routes.LOGIN)
+                        }
+                    },
+                    onOpenServerDialog = { showServerDialog = true }
                 )
             }
         }
@@ -339,9 +407,13 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
         ServerUrlDialog(
             currentUrl = uiState.activeBaseUrl,
             healthStatusMessage = uiState.healthCheckMessage,
+            isTestingHealth = uiState.isTestingHealth,
             onSaveUrl = { viewModel.saveServerBaseUrl(it) },
             onTestHealth = { viewModel.testServerHealth(it) },
-            onDismiss = { showServerDialog = false }
+            onDismiss = {
+                viewModel.clearHealthCheckMessage()
+                showServerDialog = false
+            }
         )
     }
 }

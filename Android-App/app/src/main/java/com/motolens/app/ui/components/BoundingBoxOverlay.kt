@@ -107,18 +107,18 @@ fun BoundingBoxPhotoCanvas(
                             fontWeight = FontWeight.ExtraBold
                         )
                     )
-                    val labelY = (scaled.top - measured.size.height - 6f).coerceAtLeast(4f)
+                    val labelWidth = measured.size.width + 12f
+                    val labelHeight = measured.size.height + 6f
+                    val labelX = scaled.left.coerceIn(4f, (canvasW - labelWidth - 4f).coerceAtLeast(4f))
+                    val labelY = (scaled.top - labelHeight).coerceAtLeast(4f)
                     drawRect(
                         color = boxColor,
-                        topLeft = Offset(scaled.left, labelY),
-                        size = Size(
-                            measured.size.width + 12f,
-                            measured.size.height + 6f
-                        )
+                        topLeft = Offset(labelX, labelY),
+                        size = Size(labelWidth, labelHeight)
                     )
                     drawText(
                         textLayoutResult = measured,
-                        topLeft = Offset(scaled.left + 6f, labelY + 3f)
+                        topLeft = Offset(labelX + 6f, labelY + 3f)
                     )
                 }
             }

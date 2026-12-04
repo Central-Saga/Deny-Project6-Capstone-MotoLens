@@ -15,6 +15,7 @@ import java.io.File
 data class MotoLensUiState(
     val activeBaseUrl: String = "http://10.0.2.2:8000/api/v1/",
     val healthCheckMessage: String? = null,
+    val isTestingHealth: Boolean = false,
     val currentUser: UserDto? = null,
     val isAuthenticated: Boolean = false,
     val isLoading: Boolean = false,
@@ -32,6 +33,7 @@ data class MotoLensUiState(
     val selectedConditionGrade: String = "",
 
     // Selected Motorcycle Detail
+    val selectedDetailId: Int? = null,
     val selectedDetail: MotorcycleDetailDto? = null,
 
     // CameraX Live Capture & AI Inspection State
@@ -80,6 +82,14 @@ class MotoLensViewModel(
         _uiState.update { it.copy(errorMessage = null, successMessage = null) }
     }
 
+    fun showErrorMessage(message: String) {
+        _uiState.update { it.copy(errorMessage = message, successMessage = null) }
+    }
+
+    fun clearHealthCheckMessage() {
+        _uiState.update { it.copy(healthCheckMessage = null, isTestingHealth = false) }
+    }
+
     // =========================================================================
     // 1. DYNAMIC SERVER BASE URL & HEALTH CHECK
     // =========================================================================
@@ -98,25 +108,29 @@ class MotoLensViewModel(
     }
 
     fun testServerHealth(candidateUrl: String) {
-        repository.updateBaseUrl(candidateUrl)
-        val normalized = repository.getActiveBaseUrl()
+        val normalized = com.motolens.app.util.Formatters.normalizeBaseUrl(candidateUrl)
         _uiState.update {
-            it.copy(activeBaseUrl = normalized, healthCheckMessage = "Memeriksa koneksi ke $normalized...")
+            it.copy(
+                isTestingHealth = true,
+                healthCheckMessage = "Memeriksa koneksi ke $normalized..."
+            )
         }
         viewModelScope.launch {
-            repository.checkServerHealth()
+            repository.checkServerHealthAt(candidateUrl)
                 .onSuccess { health ->
                     _uiState.update {
                         it.copy(
-                            healthCheckMessage = "Server Online & Healthy (${health.status} • ${health.version ?: "v1.0.0"})"
+                            isTestingHealth = false,
+                            healthCheckMessage = "Server Online & Healthy (${health.status} • ${health.version ?: "v1.0.0"}). Klik Simpan URL untuk menerapkan."
                         )
                     }
-                    loadReferenceModels()
-                    loadCatalog()
                 }
                 .onFailure { err ->
                     _uiState.update {
-                        it.copy(healthCheckMessage = "Gagal terhubung: ${err.message}")
+                        it.copy(
+                            isTestingHealth = false,
+                            healthCheckMessage = "Gagal terhubung: ${err.message}"
+                        )
                     }
                 }
         }
@@ -282,7 +296,14 @@ class MotoLensViewModel(
     }
 
     fun loadMotorcycleDetail(id: Int) {
-        _uiState.update { it.copy(isLoading = true, selectedDetail = null, errorMessage = null) }
+        _uiState.update {
+            it.copy(
+                isLoading = true,
+                selectedDetailId = id,
+                selectedDetail = null,
+                errorMessage = null
+            )
+        }
         viewModelScope.launch {
             repository.getMotorcycleDetail(id)
                 .onSuccess { detail ->
@@ -292,6 +313,11 @@ class MotoLensViewModel(
                     _uiState.update { it.copy(isLoading = false, errorMessage = err.message) }
                 }
         }
+    }
+
+    fun retryMotorcycleDetail() {
+        val targetId = _uiState.value.selectedDetailId ?: _uiState.value.selectedDetail?.id ?: return
+        loadMotorcycleDetail(targetId)
     }
 
     fun toggleFavorite(motorcycleId: Int) {
@@ -466,6 +492,15 @@ class MotoLensViewModel(
                 _uiState.update {
                     it.copy(
                         isPublishing = false,
+                        capturedPhotoFile = null,
+                        capturedLatitude = null,
+                        capturedLongitude = null,
+                        capturedAccuracyM = null,
+                        inspectedModelId = null,
+                        inspectedBrand = "",
+                        inspectedModelName = "",
+                        inspectedYear = 2023,
+                        latestInspection = null,
                         successMessage = "Iklan motor berhasil diterbitkan dan masuk antrean moderasi!"
                     )
                 }

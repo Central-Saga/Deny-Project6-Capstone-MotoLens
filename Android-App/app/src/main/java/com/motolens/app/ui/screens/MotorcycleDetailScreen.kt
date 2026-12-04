@@ -2,9 +2,11 @@ package com.motolens.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -15,17 +17,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.motolens.app.ui.components.*
 import com.motolens.app.ui.theme.*
 import com.motolens.app.ui.viewmodel.MotoLensUiState
 import com.motolens.app.util.Formatters
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun MotorcycleDetailScreen(
     uiState: MotoLensUiState,
     onBack: () -> Unit,
+    onRetry: () -> Unit = {},
+    onRequireLogin: () -> Unit = {},
     onToggleFavorite: (Int) -> Unit,
     onSubmitInquiry: (motorcycleId: Int, appointmentDate: String, offeredPrice: Long?, notes: String?) -> Unit
 ) {
@@ -51,7 +60,10 @@ fun MotorcycleDetailScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -62,7 +74,10 @@ fun MotorcycleDetailScreen(
                     Text(
                         text = "Detail & Sertifikat Inspeksi AI",
                         fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                 }
 
@@ -78,9 +93,66 @@ fun MotorcycleDetailScreen(
             }
         }
 
-        if (uiState.isLoading || detail == null) {
+        if (uiState.isLoading) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = CrimsonRedPrimary)
+            }
+            return
+        }
+
+        if (detail == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = CardSurfaceWhite),
+                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ErrorOutline,
+                            contentDescription = null,
+                            tint = CrimsonRedPrimary,
+                            modifier = Modifier.size(40.dp)
+                        )
+                        Text(
+                            text = "Gagal Memuat Detail Motor",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Black,
+                            color = ZincTextPrimary,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = uiState.errorMessage
+                                ?: "Data unit tidak ditemukan atau koneksi ke server terputus.",
+                            fontSize = 12.sp,
+                            color = ZincTextSecondary,
+                            textAlign = TextAlign.Center
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = onBack) {
+                                Text("Kembali", fontSize = 12.sp)
+                            }
+                            Button(
+                                onClick = onRetry,
+                                colors = ButtonDefaults.buttonColors(containerColor = CrimsonRedPrimary)
+                            ) {
+                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Coba Lagi", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
             }
             return
         }
@@ -90,6 +162,9 @@ fun MotorcycleDetailScreen(
             cert?.bestPhotoUrl ?: detail.mainImageUrl,
             uiState.activeBaseUrl
         )
+        val isOwner = uiState.currentUser != null &&
+            detail.seller != null &&
+            uiState.currentUser.id == detail.seller.id
 
         Column(
             modifier = Modifier
@@ -117,7 +192,12 @@ fun MotorcycleDetailScreen(
                     text = "Sertifikat: ${cert?.certificateNumber ?: "MTL-VERIFIED"}",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = ZincTextSecondary
+                    color = ZincTextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
                 )
                 FilterChip(
                     selected = showBoxes,
@@ -143,7 +223,12 @@ fun MotorcycleDetailScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         PriceBadge(label = detail.priceLabel)
                         ConditionBadge(grade = detail.conditionGrade)
                         VerificationBadge(
@@ -229,10 +314,16 @@ fun MotorcycleDetailScreen(
                 }
             }
 
-            // 5. CTA Booking Survei Fisik
+            // 5. CTA Booking Survei Fisik (check auth before opening dialog & block owner self-booking)
             Button(
-                onClick = { showInquiryDialog = true },
-                enabled = detail.status == "available",
+                onClick = {
+                    if (!uiState.isAuthenticated) {
+                        onRequireLogin()
+                    } else {
+                        showInquiryDialog = true
+                    }
+                },
+                enabled = detail.status == "available" && !isOwner,
                 colors = ButtonDefaults.buttonColors(containerColor = CrimsonRedPrimary),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
@@ -242,18 +333,39 @@ fun MotorcycleDetailScreen(
                 Icon(Icons.Default.EventAvailable, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (detail.status == "available") "Ajukan Jadwal Survei Fisik (COD)" else "Unit Sudah ${detail.status.uppercase()}",
+                    text = when {
+                        isOwner -> "Ini adalah Listing Motor Anda"
+                        detail.status == "available" -> "Ajukan Jadwal Survei Fisik (COD)"
+                        else -> "Unit Sudah ${detail.status.uppercase()}"
+                    },
                     fontSize = 14.sp,
-                    fontWeight = FontWeight.Black
+                    fontWeight = FontWeight.Black,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
     }
 
     if (showInquiryDialog && detail != null) {
-        var appointmentDate by remember { mutableStateOf("2026-12-01 10:00:00") }
-        var offeredPriceStr by remember { mutableStateOf(detail.sellerPrice.toString()) }
-        var notes by remember { mutableStateOf("Saya ingin cek fisik unit dan kelengkapan surat di lokasi.") }
+        val dateFmt = remember { DateTimeFormatter.ofPattern("yyyy-MM-dd") }
+        val tomorrow = remember { LocalDate.now().plusDays(1) }
+        var selectedDate by remember { mutableStateOf(tomorrow.format(dateFmt)) }
+        var selectedTime by remember { mutableStateOf("10:00:00") }
+        var appointmentDate by remember { mutableStateOf("$selectedDate $selectedTime") }
+        var offeredPriceStr by remember { mutableStateOf("") }
+        var notes by remember { mutableStateOf("") }
+        var formError by remember { mutableStateOf<String?>(null) }
+
+        val dateOptions = remember(tomorrow) {
+            listOf(
+                "Besok" to tomorrow.format(dateFmt),
+                "+2 Hari" to tomorrow.plusDays(1).format(dateFmt),
+                "+3 Hari" to tomorrow.plusDays(2).format(dateFmt)
+            )
+        }
+        val timeOptions = remember { listOf("09:00:00" to "09:00", "11:00:00" to "11:00", "14:00:00" to "14:00", "16:00:00" to "16:00") }
+        val dateRegex = remember { Regex("^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}(:\\d{2})?$") }
 
         AlertDialog(
             onDismissRequest = { showInquiryDialog = false },
@@ -261,11 +373,52 @@ fun MotorcycleDetailScreen(
                 Text("Jadwalkan Survei Fisik", fontWeight = FontWeight.Black, fontSize = 16.sp)
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("Pilih Cepat Hari & Jam:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ZincTextSecondary)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        dateOptions.forEach { (label, isoDate) ->
+                            FilterChip(
+                                selected = selectedDate == isoDate,
+                                onClick = {
+                                    selectedDate = isoDate
+                                    appointmentDate = "$selectedDate $selectedTime"
+                                    formError = null
+                                },
+                                label = { Text("$label ($isoDate)", fontSize = 10.sp) }
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        timeOptions.forEach { (timeVal, label) ->
+                            FilterChip(
+                                selected = selectedTime == timeVal,
+                                onClick = {
+                                    selectedTime = timeVal
+                                    appointmentDate = "$selectedDate $selectedTime"
+                                    formError = null
+                                },
+                                label = { Text("$label WITA", fontSize = 10.sp) }
+                            )
+                        }
+                    }
+
                     OutlinedTextField(
                         value = appointmentDate,
-                        onValueChange = { appointmentDate = it },
-                        label = { Text("Tanggal & Jam Survei (YYYY-MM-DD HH:mm:ss)") },
+                        onValueChange = {
+                            appointmentDate = it
+                            formError = null
+                        },
+                        label = { Text("Tanggal & Jam (YYYY-MM-DD HH:mm:ss)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -273,6 +426,8 @@ fun MotorcycleDetailScreen(
                         value = offeredPriceStr,
                         onValueChange = { offeredPriceStr = it.filter { ch -> ch.isDigit() } },
                         label = { Text("Tawaran Harga Opsional (Rp)") },
+                        placeholder = { Text("Contoh: ${detail.sellerPrice}") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -280,18 +435,34 @@ fun MotorcycleDetailScreen(
                         value = notes,
                         onValueChange = { notes = it },
                         label = { Text("Catatan untuk Penjual") },
+                        placeholder = { Text("Contoh: Cek fisik mesin & STNK/BPKB di lokasi") },
                         modifier = Modifier.fillMaxWidth()
                     )
+
+                    if (formError != null) {
+                        Text(
+                            text = formError!!,
+                            color = CrimsonRedPrimary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
+                        val trimmed = appointmentDate.trim()
+                        if (!dateRegex.matches(trimmed)) {
+                            formError = "Gunakan format tanggal & jam yang valid: YYYY-MM-DD HH:mm:ss"
+                            return@Button
+                        }
+                        val normalized = if (trimmed.length == 16) "$trimmed:00" else trimmed
                         onSubmitInquiry(
                             detail.id,
-                            appointmentDate,
+                            normalized,
                             offeredPriceStr.toLongOrNull(),
-                            notes
+                            notes.trim().takeIf { it.isNotEmpty() }
                         )
                         showInquiryDialog = false
                     },

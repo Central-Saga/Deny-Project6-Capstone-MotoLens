@@ -57,6 +57,7 @@ export interface ExplainablePriceBreakdown {
 
 export interface InspectionCertificate {
   id: number;
+  user_id?: number | null;
   certificate_number: string;
   inspected_at: string | null;
   model_name: string;

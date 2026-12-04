@@ -73,6 +73,7 @@ class MotorcycleDetailResource extends JsonResource
 
             $certificate = [
                 'id' => $inspection->id,
+                'user_id' => $inspection->user_id,
                 'certificate_number' => sprintf('ML-CERT-%04d-%06d', $inspection->created_at?->year ?? now()->year, $inspection->id),
                 'inspected_at' => ($inspection->captured_at ?? $inspection->created_at)?->toISOString(),
                 'model_name' => $inspection->model_name,
@@ -130,6 +131,7 @@ class MotorcycleDetailResource extends JsonResource
             'condition_grade' => $this->condition_grade instanceof \BackedEnum ? $this->condition_grade->value : $this->condition_grade,
             'status' => $this->status instanceof \BackedEnum ? $this->status->value : $this->status,
             'moderation_status' => $this->moderation_status instanceof \BackedEnum ? $this->moderation_status->value : $this->moderation_status,
+            'rejection_reason' => $this->rejection_reason,
             'verification_status' => $this->verification_status instanceof \BackedEnum ? $this->verification_status->value : $this->verification_status,
             'is_camera_verified' => (bool) $this->is_camera_verified,
             'damage_penalty_percent' => (float) $this->damage_penalty_percent,

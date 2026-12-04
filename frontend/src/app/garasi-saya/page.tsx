@@ -548,6 +548,12 @@ function GarageContent() {
                         <p className="text-[11px] text-slate-500 mt-0.5">
                           {formatCurrency(unit.seller_price)} • {unit.year} • {unit.location_address || 'Bali'}
                         </p>
+                        {unit.moderation_status === 'rejected' &&
+                          unit.rejection_reason && (
+                            <p className="text-[11px] text-rose-700 font-semibold mt-1 line-clamp-2">
+                              Alasan ditolak: {unit.rejection_reason}
+                            </p>
+                          )}
                       </div>
                       <span
                         className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md shrink-0 ${
@@ -605,6 +611,31 @@ function GarageContent() {
                     motorcycle={unit}
                     detailBasePath="/garasi-saya/motor"
                   />
+
+                  {/* Moderation Status & Rejection Reason Callout */}
+                  {unit.moderation_status !== 'approved' && (
+                    <div
+                      className={`px-4 py-2.5 border-t text-xs ${
+                        unit.moderation_status === 'rejected'
+                          ? 'bg-rose-50 border-rose-200 text-rose-900'
+                          : 'bg-amber-50 border-amber-200 text-amber-900'
+                      }`}
+                    >
+                      <p className="font-bold uppercase text-[10px] tracking-wider">
+                        Status Moderasi:{' '}
+                        {unit.moderation_status === 'rejected'
+                          ? 'Ditolak Admin'
+                          : 'Menunggu Persetujuan Admin'}
+                      </p>
+                      {unit.moderation_status === 'rejected' &&
+                        unit.rejection_reason && (
+                          <p className="mt-1 text-[11px] leading-snug text-rose-800">
+                            <strong>Alasan Penolakan:</strong>{' '}
+                            {unit.rejection_reason}
+                          </p>
+                        )}
+                    </div>
+                  )}
 
                   {/* Seller Action Bar */}
                   <div className="p-4 bg-slate-50 border-t border-slate-100 mt-auto flex items-center justify-between gap-2">
