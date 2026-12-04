@@ -34,6 +34,7 @@ import com.motolens.app.util.MotorcycleModelMatcher
 @Composable
 fun InspectionResultScreen(
     uiState: MotoLensUiState,
+    onReloadModels: () -> Unit = {},
     onSubmitFeedback: (inspectionId: Int, feedbackType: String, comment: String) -> Unit,
     onPublishListing: (
         inspectionId: Int,
@@ -52,6 +53,12 @@ fun InspectionResultScreen(
             Text("Belum ada hasil inspeksi aktif.")
         }
         return
+    }
+
+    LaunchedEffect(Unit) {
+        if (uiState.motorcycleModels.isEmpty() && !uiState.isLoadingModels) {
+            onReloadModels()
+        }
     }
 
     val models = uiState.motorcycleModels
@@ -234,7 +241,10 @@ fun InspectionResultScreen(
                     onModelChange = {
                         modelInput = it
                         publishValidationError = null
-                    }
+                    },
+                    isLoadingModels = uiState.isLoadingModels,
+                    modelsErrorMessage = uiState.modelsErrorMessage,
+                    onReloadModels = onReloadModels
                 )
 
                 if (publishValidationError != null) {

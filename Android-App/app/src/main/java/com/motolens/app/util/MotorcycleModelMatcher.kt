@@ -27,17 +27,43 @@ object MotorcycleModelMatcher {
             .distinctBy { it.lowercase() }
     }
 
-    fun filterBrands(models: List<MotorcycleModelRefDto>, query: String): List<String> {
+    /**
+     * Menghasilkan daftar saran Merek untuk dropdown hibrida:
+     * - Jika user belum mengetik kata kunci baru (`isFiltering == false`), kolom kosong,
+     *   atau nilai kolom sudah cocok persis dengan salah satu merek master -> tampilkan SEMUA merek unik
+     *   agar opsi merek lain tidak tersembunyi.
+     * - Lakukan substring filtering hanya saat user sedang mengetik kata kunci parsial baru.
+     */
+    fun suggestBrands(
+        models: List<MotorcycleModelRefDto>,
+        query: String,
+        isFiltering: Boolean = true
+    ): List<String> {
         val brands = distinctBrands(models)
         val q = query.trim()
-        if (q.isEmpty()) return brands
+        if (!isFiltering || q.isEmpty() || brands.any { it.equals(q, ignoreCase = true) }) {
+            return brands
+        }
         return brands.filter { it.contains(q, ignoreCase = true) }
     }
 
-    fun filterModelsForBrand(
+    fun filterBrands(models: List<MotorcycleModelRefDto>, query: String): List<String> {
+        return suggestBrands(models = models, query = query, isFiltering = true)
+    }
+
+    /**
+     * Menghasilkan daftar saran Tipe/Model untuk dropdown hibrida berdasarkan merek terpilih:
+     * - Jika merek cocok dengan merek master (mis. "Honda"), scope ke seluruh model merek tersebut.
+     * - Jika merek kosong, tampilkan seluruh model referensi.
+     * - Jika merek adalah merek kustom yang tidak ada di master, kembalikan list kosong.
+     * - Jika `isFiltering == false`, query model kosong, atau query sudah cocok persis dengan salah satu
+     *   model milik merek terpilih -> tampilkan SEMUA model milik merek terpilih agar pilihan lain tetap terlihat.
+     */
+    fun suggestModelsForBrand(
         models: List<MotorcycleModelRefDto>,
         brandInput: String,
-        modelQuery: String
+        modelQuery: String,
+        isFiltering: Boolean = true
     ): List<MotorcycleModelRefDto> {
         val cleanBrand = brandInput.trim()
         val cleanQuery = modelQuery.trim()
@@ -53,11 +79,31 @@ object MotorcycleModelMatcher {
             models
         }
 
-        if (cleanQuery.isEmpty()) return brandScoped
+        if (
+            !isFiltering ||
+            cleanQuery.isEmpty() ||
+            brandScoped.any { it.modelName.trim().equals(cleanQuery, ignoreCase = true) }
+        ) {
+            return brandScoped
+        }
+
         return brandScoped.filter {
             it.modelName.contains(cleanQuery, ignoreCase = true) ||
                 it.displayTitle.contains(cleanQuery, ignoreCase = true)
         }
+    }
+
+    fun filterModelsForBrand(
+        models: List<MotorcycleModelRefDto>,
+        brandInput: String,
+        modelQuery: String
+    ): List<MotorcycleModelRefDto> {
+        return suggestModelsForBrand(
+            models = models,
+            brandInput = brandInput,
+            modelQuery = modelQuery,
+            isFiltering = true
+        )
     }
 
     fun resolveSelection(

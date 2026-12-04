@@ -35,6 +35,7 @@ import com.motolens.app.util.MotorcycleModelMatcher
 fun InspectionFormScreen(
     uiState: MotoLensUiState,
     onRetakePhoto: () -> Unit,
+    onReloadModels: () -> Unit = {},
     onRunInspection: (
         modelId: Int?,
         brand: String,
@@ -46,12 +47,14 @@ fun InspectionFormScreen(
     ) -> Unit
 ) {
     val models = uiState.motorcycleModels
-    var brandInput by remember {
-        mutableStateOf(uiState.inspectedBrand.ifBlank { models.firstOrNull()?.brand ?: "" })
+    LaunchedEffect(Unit) {
+        if (uiState.motorcycleModels.isEmpty() && !uiState.isLoadingModels) {
+            onReloadModels()
+        }
     }
-    var modelInput by remember {
-        mutableStateOf(uiState.inspectedModelName.ifBlank { models.firstOrNull()?.modelName ?: "" })
-    }
+
+    var brandInput by remember { mutableStateOf(uiState.inspectedBrand) }
+    var modelInput by remember { mutableStateOf(uiState.inspectedModelName) }
     var yearStr by remember { mutableStateOf(uiState.inspectedYear.toString()) }
     var odometerStr by remember { mutableStateOf("14500") }
     var taxStatus by remember { mutableStateOf("active") }
@@ -181,7 +184,10 @@ fun InspectionFormScreen(
                     onModelChange = {
                         modelInput = it
                         validationError = null
-                    }
+                    },
+                    isLoadingModels = uiState.isLoadingModels,
+                    modelsErrorMessage = uiState.modelsErrorMessage,
+                    onReloadModels = onReloadModels
                 )
 
                 if (validationError != null) {
