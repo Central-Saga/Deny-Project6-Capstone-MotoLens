@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  AlertCircle,
   ArrowLeft,
   Award,
   Calendar,
@@ -55,7 +56,7 @@ export function MotorcycleDetailWorkspace({
   inMemberWorkspace = false,
 }: MotorcycleDetailWorkspaceProps) {
   const router = useRouter();
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, isAdmin } = useAuth();
   const { isInCompare, toggleCompare } = useCompare();
 
   const [motorcycle, setMotorcycle] = useState<MotorcycleDetail | null>(null);
@@ -73,17 +74,20 @@ export function MotorcycleDetailWorkspace({
   const [offeredPrice, setOfferedPrice] = useState('');
   const [bookingNotes, setBookingNotes] = useState('');
   const [bookingSubmitting, setBookingSubmitting] = useState(false);
+  const [bookingError, setBookingError] = useState<string | null>(null);
 
   // Feedback form state
   const [feedbackType, setFeedbackType] =
     useState<FeedbackType>('false_positive');
   const [feedbackComment, setFeedbackComment] = useState('');
   const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
 
   // Report form state
   const [reportReason, setReportReason] = useState('fake_odometer');
   const [reportDesc, setReportDesc] = useState('');
   const [reportSubmitting, setReportSubmitting] = useState(false);
+  const [reportError, setReportError] = useState<string | null>(null);
 
   // Toast alert banner
   const [banner, setBanner] = useState<{
@@ -138,6 +142,7 @@ export function MotorcycleDetailWorkspace({
     e.preventDefault();
     if (!motorcycle) return;
     setBookingSubmitting(true);
+    setBookingError(null);
     setBanner(null);
     try {
       const formattedDate = appointmentDate.replace('T', ' ') + ':00';
@@ -151,18 +156,22 @@ export function MotorcycleDetailWorkspace({
       setAppointmentDate('');
       setOfferedPrice('');
       setBookingNotes('');
+      setBookingError(null);
       setBanner({
         type: 'success',
         text: 'Jadwal survei fisik berhasil diajukan! Notifikasi telah dikirim ke penjual.',
       });
     } catch (err) {
-      setBanner({
-        type: 'error',
-        text:
-          err instanceof ApiClientError
+      const firstErr =
+        err instanceof ApiClientError && err.errors
+          ? Object.values(err.errors).flat()[0]
+          : null;
+      setBookingError(
+        firstErr ||
+          (err instanceof ApiClientError
             ? err.message
-            : 'Gagal mengajukan jadwal survei.',
-      });
+            : 'Gagal mengajukan jadwal survei.')
+      );
     } finally {
       setBookingSubmitting(false);
     }
@@ -173,6 +182,7 @@ export function MotorcycleDetailWorkspace({
     const certId = motorcycle?.inspection_certificate?.id;
     if (!certId) return;
     setFeedbackSubmitting(true);
+    setFeedbackError(null);
     setBanner(null);
     try {
       await inspectionService.submitFeedback(certId, {
@@ -181,18 +191,22 @@ export function MotorcycleDetailWorkspace({
       });
       setFeedbackModalOpen(false);
       setFeedbackComment('');
+      setFeedbackError(null);
       setBanner({
         type: 'success',
         text: 'Feedback koreksi deteksi AI berhasil dikirim untuk ditinjau Admin.',
       });
     } catch (err) {
-      setBanner({
-        type: 'error',
-        text:
-          err instanceof ApiClientError
+      const firstErr =
+        err instanceof ApiClientError && err.errors
+          ? Object.values(err.errors).flat()[0]
+          : null;
+      setFeedbackError(
+        firstErr ||
+          (err instanceof ApiClientError
             ? err.message
-            : 'Gagal mengirim feedback deteksi AI.',
-      });
+            : 'Gagal mengirim feedback deteksi AI.')
+      );
     } finally {
       setFeedbackSubmitting(false);
     }
@@ -202,6 +216,7 @@ export function MotorcycleDetailWorkspace({
     e.preventDefault();
     if (!motorcycle) return;
     setReportSubmitting(true);
+    setReportError(null);
     setBanner(null);
     try {
       await motorcycleService.reportListing(motorcycle.id, {
@@ -210,18 +225,22 @@ export function MotorcycleDetailWorkspace({
       });
       setReportModalOpen(false);
       setReportDesc('');
+      setReportError(null);
       setBanner({
         type: 'success',
         text: 'Laporan listing berhasil dikirim kepada tim moderasi Admin MotoLens.',
       });
     } catch (err) {
-      setBanner({
-        type: 'error',
-        text:
-          err instanceof ApiClientError
+      const firstErr =
+        err instanceof ApiClientError && err.errors
+          ? Object.values(err.errors).flat()[0]
+          : null;
+      setReportError(
+        firstErr ||
+          (err instanceof ApiClientError
             ? err.message
-            : 'Gagal mengirim laporan listing.',
-      });
+            : 'Gagal mengirim laporan listing.')
+      );
     } finally {
       setReportSubmitting(false);
     }
@@ -258,7 +277,13 @@ export function MotorcycleDetailWorkspace({
   const cert = motorcycle.inspection_certificate;
   const pb = motorcycle.price_breakdown;
   const inCompare = isInCompare(motorcycle.id);
-  const isOwner = user?.id === motorcycle.seller?.id;
+  const isOwner = Boolean(user?.id && user.id === motorcycle.seller?.id);
+  const isInspectionOwner = Boolean(
+    user?.id && cert?.user_id != null && user.id === cert.user_id
+  );
+  const canSubmitFeedback = Boolean(
+    isAuthenticated && cert && (isOwner || isInspectionOwner || isAdmin)
+  );
   const waUrl = formatWhatsAppUrl(
     motorcycle.seller?.phone_whatsapp,
     `Halo ${motorcycle.seller?.name}, saya tertarik dengan iklan motor "${motorcycle.title}" di MotoLens.`
@@ -332,6 +357,7 @@ export function MotorcycleDetailWorkspace({
                   router.push('/login');
                   return;
                 }
+                setReportError(null);
                 setReportModalOpen(true);
               }}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 transition"
@@ -413,14 +439,11 @@ export function MotorcycleDetailWorkspace({
                   sourceType={cert?.source_type || motorcycle.source_type}
                   isCameraVerified={motorcycle.is_camera_verified}
                 />
-                {cert && (
+                {canSubmitFeedback && (
                   <button
                     type="button"
                     onClick={() => {
-                      if (!isAuthenticated) {
-                        router.push('/login');
-                        return;
-                      }
+                      setFeedbackError(null);
                       setFeedbackModalOpen(true);
                     }}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 transition"
@@ -622,6 +645,7 @@ export function MotorcycleDetailWorkspace({
                       router.push('/login');
                       return;
                     }
+                    setBookingError(null);
                     setBookingModalOpen(true);
                   }}
                   className="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-sm transition flex items-center justify-center gap-2"
@@ -781,6 +805,15 @@ export function MotorcycleDetailWorkspace({
             </div>
 
             <form onSubmit={handleBookingSubmit} className="space-y-4 text-xs">
+              {bookingError && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-2 text-rose-800 font-semibold"
+                >
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <span>{bookingError}</span>
+                </div>
+              )}
               <div>
                 <label className="block font-bold text-slate-700 mb-1">
                   Tanggal & Waktu Survei (WITA)
@@ -859,6 +892,15 @@ export function MotorcycleDetailWorkspace({
             </div>
 
             <form onSubmit={handleFeedbackSubmit} className="space-y-4 text-xs">
+              {feedbackError && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-2 text-rose-800 font-semibold"
+                >
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <span>{feedbackError}</span>
+                </div>
+              )}
               <div>
                 <label className="block font-bold text-slate-700 mb-1">
                   Kategori Evaluasi Deteksi
@@ -937,6 +979,15 @@ export function MotorcycleDetailWorkspace({
             </div>
 
             <form onSubmit={handleReportSubmit} className="space-y-4 text-xs">
+              {reportError && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-2 text-rose-800 font-semibold"
+                >
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <span>{reportError}</span>
+                </div>
+              )}
               <div>
                 <label className="block font-bold text-slate-700 mb-1">
                   Alasan Pelaporan

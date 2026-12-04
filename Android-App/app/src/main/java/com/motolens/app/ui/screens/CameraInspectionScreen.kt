@@ -3,7 +3,10 @@ package com.motolens.app.ui.screens
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -20,8 +23,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -34,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -43,19 +49,25 @@ import com.google.android.gms.location.LocationServices
 import com.motolens.app.ui.theme.CarbonBlack
 import com.motolens.app.ui.theme.CrimsonRedPrimary
 import com.motolens.app.util.ImageCompressor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
  * Live Field Inspection CameraX Screen (PRD Bab 2.2 & Bab 9).
  * Enforces direct back-camera capture (`source_type = "android_camera"`) with NO gallery picker route,
- * Frame Guide Overlay, lighting tips, EXIF rotation normalization, and JPEG compression <= 2 MB.
+ * Frame Guide Overlay, lighting tips, EXIF rotation normalization, and JPEG compression <= 2 MB
+ * offloaded to `Dispatchers.IO` so the UI never freezes.
  */
 @Composable
 fun CameraInspectionScreen(
+    onBack: () -> Unit = {},
     onPhotoCaptured: (photoFile: File, lat: Double?, lng: Double?, accuracyM: Float?) -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val coroutineScope = rememberCoroutineScope()
 
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -71,6 +83,7 @@ fun CameraInspectionScreen(
                 PackageManager.PERMISSION_GRANTED
         )
     }
+    var permissionRequestedOnce by remember { mutableStateOf(false) }
 
     var gpsLat by remember { mutableStateOf<Double?>(null) }
     var gpsLng by remember { mutableStateOf<Double?>(null) }
@@ -81,6 +94,7 @@ fun CameraInspectionScreen(
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
+        permissionRequestedOnce = true
         hasCameraPermission = result[Manifest.permission.CAMERA] == true
         hasLocationPermission =
             result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
@@ -122,6 +136,20 @@ fun CameraInspectionScreen(
             .background(CarbonBlack)
     ) {
         if (!hasCameraPermission) {
+            // Top-right Close / Back Button on Permission Denied State
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(16.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Tutup Kamera",
+                    tint = Color.White
+                )
+            }
+
             // Permission Denied State
             Column(
                 modifier = Modifier
@@ -141,13 +169,15 @@ fun CameraInspectionScreen(
                     text = "Izin Kamera Wajib untuk Inspeksi Resmi",
                     color = Color.White,
                     fontSize = 18.sp,
-                    fontWeight = FontWeight.Black
+                    fontWeight = FontWeight.Black,
+                    textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = "Sesuai PRD Bab 2.2 & Bab 9.4, inspeksi lapangan MotoLens hanya menggunakan kamera belakang langsung (CameraX) tanpa jalur galeri untuk menjaga integritas 'android_camera'.",
                     color = Color(0xFFA1A1AA),
-                    fontSize = 12.sp
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(18.dp))
                 Button(
@@ -155,13 +185,46 @@ fun CameraInspectionScreen(
                         permissionLauncher.launch(
                             arrayOf(
                                 Manifest.permission.CAMERA,
-                                Manifest.permission.ACCESS_FINE_LOCATION
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION
                             )
                         )
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonRedPrimary)
                 ) {
                     Text("Berikan Izin Kamera", fontWeight = FontWeight.Bold)
+                }
+
+                if (permissionRequestedOnce) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = {
+                            try {
+                                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = Uri.fromParts("package", context.packageName, null)
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                context.startActivity(intent)
+                            } catch (_: Exception) {
+                                cameraError = "Tidak dapat membuka halaman Pengaturan Aplikasi."
+                            }
+                        },
+                        border = BorderStroke(1.dp, Color(0xFF52525B))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Buka Pengaturan Aplikasi", color = Color.White, fontSize = 12.sp)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                TextButton(onClick = onBack) {
+                    Text("Kembali", color = Color(0xFFA1A1AA), fontSize = 12.sp)
                 }
             }
         } else {
@@ -195,11 +258,10 @@ fun CameraInspectionScreen(
             // 2. Frame Guide Overlay (Panduan Bingkai Bodi Motor di Tengah Layar)
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val frameW = size.width * 0.84f
-                val frameH = size.height * 0.48f
+                val frameH = size.height * 0.44f
                 val left = (size.width - frameW) / 2f
                 val top = (size.height - frameH) / 2f
 
-                // Outer guide rectangle
                 drawRoundRect(
                     color = Color.White.copy(alpha = 0.45f),
                     topLeft = Offset(left, top),
@@ -208,24 +270,19 @@ fun CameraInspectionScreen(
                     style = Stroke(width = 2.dp.toPx())
                 )
 
-                // Sporty Red Corner Accents
                 val cornerLen = 34.dp.toPx()
                 val strokeW = 4.dp.toPx()
-                // Top-Left
                 drawLine(CrimsonRedPrimary, Offset(left, top), Offset(left + cornerLen, top), strokeW)
                 drawLine(CrimsonRedPrimary, Offset(left, top), Offset(left, top + cornerLen), strokeW)
-                // Top-Right
                 drawLine(CrimsonRedPrimary, Offset(left + frameW - cornerLen, top), Offset(left + frameW, top), strokeW)
                 drawLine(CrimsonRedPrimary, Offset(left + frameW, top), Offset(left + frameW, top + cornerLen), strokeW)
-                // Bottom-Left
                 drawLine(CrimsonRedPrimary, Offset(left, top + frameH), Offset(left + cornerLen, top + frameH), strokeW)
                 drawLine(CrimsonRedPrimary, Offset(left, top + frameH - cornerLen), Offset(left, top + frameH), strokeW)
-                // Bottom-Right
                 drawLine(CrimsonRedPrimary, Offset(left + frameW - cornerLen, top + frameH), Offset(left + frameW, top + frameH), strokeW)
                 drawLine(CrimsonRedPrimary, Offset(left + frameW, top + frameH - cornerLen), Offset(left + frameW, top + frameH), strokeW)
             }
 
-            // 3. Top HUD Guidance & Verification Banner
+            // 3. Top HUD Guidance, Close Button & Verification Banner
             Column(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -244,21 +301,40 @@ fun CameraInspectionScreen(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.VerifiedUser,
-                                contentDescription = null,
-                                tint = CrimsonRedPrimary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "CAMERAX LIVE SCANNER • SOURCE: ANDROID_CAMERA",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Black,
-                                color = Color.White
-                            )
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.VerifiedUser,
+                                    contentDescription = null,
+                                    tint = CrimsonRedPrimary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "CAMERAX LIVE • ANDROID_CAMERA",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = Color.White
+                                )
+                            }
+
+                            IconButton(
+                                onClick = onBack,
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Tutup Kamera",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -324,7 +400,8 @@ fun CameraInspectionScreen(
                         text = cameraError!!,
                         color = Color(0xFFF87171),
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
                     )
                 }
 
@@ -343,16 +420,33 @@ fun CameraInspectionScreen(
                             ContextCompat.getMainExecutor(context),
                             object : ImageCapture.OnImageSavedCallback {
                                 override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                                    // Normalize EXIF orientation & compress <= 2 MB
-                                    val compressed = ImageCompressor.normalizeAndCompressJpeg(
-                                        sourceFile = rawFile,
-                                        outputDir = context.cacheDir
-                                    )
-                                    isCapturing = false
-                                    onPhotoCaptured(compressed, gpsLat, gpsLng, gpsAcc)
+                                    // Normalize EXIF orientation & compress <= 2 MB on background thread (Dispatchers.IO)
+                                    coroutineScope.launch {
+                                        try {
+                                            val compressed = withContext(Dispatchers.IO) {
+                                                try {
+                                                    ImageCompressor.normalizeAndCompressJpeg(
+                                                        sourceFile = rawFile,
+                                                        outputDir = context.cacheDir
+                                                    )
+                                                } finally {
+                                                    if (rawFile.exists()) {
+                                                        rawFile.delete()
+                                                    }
+                                                }
+                                            }
+                                            isCapturing = false
+                                            onPhotoCaptured(compressed, gpsLat, gpsLng, gpsAcc)
+                                        } catch (e: Exception) {
+                                            if (rawFile.exists()) rawFile.delete()
+                                            isCapturing = false
+                                            cameraError = "Gagal memproses foto: ${e.localizedMessage}"
+                                        }
+                                    }
                                 }
 
                                 override fun onError(exception: ImageCaptureException) {
+                                    if (rawFile.exists()) rawFile.delete()
                                     isCapturing = false
                                     cameraError = "Gagal mengambil foto: ${exception.localizedMessage}"
                                 }
@@ -384,7 +478,8 @@ fun CameraInspectionScreen(
                     text = "Tekan Tombol Merah untuk Mengambil Foto Kamera Langsung (Anti-Galeri)",
                     color = Color(0xFFA1A1AA),
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center
                 )
             }
         }

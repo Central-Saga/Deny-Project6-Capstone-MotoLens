@@ -9,7 +9,9 @@ import { apiRequest } from './apiClient';
 
 export interface RunInspectionPayload {
   photo: File;
-  motorcycle_model_id: number;
+  motorcycle_model_id?: number | null;
+  brand?: string;
+  model?: string;
   year: number;
   odometer_km: number;
   tax_status: TaxStatus;
@@ -23,7 +25,18 @@ export const inspectionService = {
   ): Promise<ApiSuccessResponse<MotorcycleInspection>> {
     const formData = new FormData();
     formData.append('photo', payload.photo);
-    formData.append('motorcycle_model_id', String(payload.motorcycle_model_id));
+    if (payload.motorcycle_model_id) {
+      formData.append(
+        'motorcycle_model_id',
+        String(payload.motorcycle_model_id)
+      );
+    }
+    if (payload.brand?.trim()) {
+      formData.append('brand', payload.brand.trim());
+    }
+    if (payload.model?.trim()) {
+      formData.append('model', payload.model.trim());
+    }
     formData.append('year', String(payload.year));
     formData.append('odometer_km', String(payload.odometer_km));
     formData.append('tax_status', payload.tax_status);

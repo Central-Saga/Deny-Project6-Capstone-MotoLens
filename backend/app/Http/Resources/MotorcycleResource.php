@@ -52,6 +52,7 @@ class MotorcycleResource extends JsonResource
             'location_address' => $this->location_address,
             'status' => $this->status instanceof \BackedEnum ? $this->status->value : $this->status,
             'moderation_status' => $this->moderation_status instanceof \BackedEnum ? $this->moderation_status->value : $this->moderation_status,
+            'rejection_reason' => $this->rejection_reason,
             'verification_status' => $this->verification_status instanceof \BackedEnum ? $this->verification_status->value : $this->verification_status,
             'source_type' => $sourceType,
             'is_camera_verified' => (bool) $this->is_camera_verified,

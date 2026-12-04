@@ -2,11 +2,16 @@ package com.motolens.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -16,6 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.motolens.app.data.model.InquiryItemDto
@@ -32,16 +39,27 @@ import com.motolens.app.util.Formatters
 fun GarageAndActivityScreen(
     uiState: MotoLensUiState,
     onRefresh: () -> Unit,
+    onSelectMotorcycle: (Int) -> Unit = {},
     onUpdateMotorcycle: (id: Int, price: Long, status: String) -> Unit,
     onDeleteMotorcycle: (id: Int) -> Unit,
     onRespondSellerInquiry: (inquiryId: Int, status: String) -> Unit,
     onCancelBuyerInquiry: (inquiryId: Int) -> Unit,
     onMarkAllNotificationsRead: () -> Unit,
     onOpenServerDialog: () -> Unit,
+    onShowError: (String) -> Unit = {},
     onLogout: () -> Unit
 ) {
     var activeSubTab by remember { mutableIntStateOf(0) }
     var editingMotorcycle by remember { mutableStateOf<MotorcycleListItemDto?>(null) }
+    var pendingDeleteMotorcycle by remember { mutableStateOf<MotorcycleListItemDto?>(null) }
+    var showLogoutConfirm by remember { mutableStateOf(false) }
+
+    val subTabs = listOf(
+        0 to "Motor Saya (${uiState.myMotorcycles.size})",
+        1 to "Survei Masuk (${uiState.sellerInquiries.size})",
+        2 to "Survei Keluar (${uiState.buyerInquiries.size})",
+        3 to "Notifikasi (${uiState.unreadNotificationCount})"
+    )
 
     Column(
         modifier = Modifier
@@ -63,17 +81,25 @@ fun GarageAndActivityScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    ) {
                         Text(
                             text = uiState.currentUser?.name ?: "Member MotoLens",
                             fontSize = 18.sp,
-                            fontWeight = FontWeight.Black
+                            fontWeight = FontWeight.Black,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "${uiState.currentUser?.email ?: ""} • ${if (uiState.currentUser?.isAdmin == true) "ADMIN" else "MEMBER"}",
                             fontSize = 11.sp,
                             color = Color(0xFFF87171),
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
@@ -92,7 +118,7 @@ fun GarageAndActivityScreen(
                                 tint = Color.White
                             )
                         }
-                        IconButton(onClick = onLogout) {
+                        IconButton(onClick = { showLogoutConfirm = true }) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.Logout,
                                 contentDescription = "Logout",
@@ -102,26 +128,24 @@ fun GarageAndActivityScreen(
                     }
                 }
 
-                // 4 Sub-Tab Pills
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(
-                        0 to "Motor Saya (${uiState.myMotorcycles.size})",
-                        1 to "Survei Masuk (${uiState.sellerInquiries.size})",
-                        2 to "Survei Keluar (${uiState.buyerInquiries.size})",
-                        3 to "Notifikasi (${uiState.unreadNotificationCount})"
-                    ).forEach { (idx, title) ->
+                // 4 Scrollable Sub-Tab Pills (Anti-Wrap / Anti-Clip)
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(subTabs, key = { it.first }) { (idx, title) ->
                         Surface(
                             onClick = { activeSubTab = idx },
                             color = if (activeSubTab == idx) CrimsonRedPrimary else CarbonSurface,
                             contentColor = Color.White,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f)
+                            shape = RoundedCornerShape(10.dp)
                         ) {
                             Text(
                                 text = title,
-                                fontSize = 10.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp)
+                                maxLines = 1,
+                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 14.dp)
                             )
                         }
                     }
@@ -145,6 +169,7 @@ fun GarageAndActivityScreen(
                     } else {
                         items(uiState.myMotorcycles, key = { it.id }) { unit ->
                             Card(
+                                onClick = { onSelectMotorcycle(unit.id) },
                                 shape = RoundedCornerShape(14.dp),
                                 colors = CardDefaults.cardColors(containerColor = CardSurfaceWhite),
                                 border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
@@ -163,7 +188,11 @@ fun GarageAndActivityScreen(
                                             text = unit.title,
                                             fontWeight = FontWeight.ExtraBold,
                                             fontSize = 15.sp,
-                                            modifier = Modifier.weight(1f)
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .padding(end = 8.dp)
                                         )
                                         Surface(
                                             color = when (unit.moderationStatus) {
@@ -190,24 +219,48 @@ fun GarageAndActivityScreen(
                                         color = CrimsonRedPrimary
                                     )
 
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (unit.moderationStatus.equals("rejected", ignoreCase = true) &&
+                                        !unit.rejectionReason.isNullOrBlank()
+                                    ) {
+                                        Surface(
+                                            color = Color(0xFFFFF1F2),
+                                            border = BorderStroke(1.dp, Color(0xFFFECDD3)),
+                                            shape = RoundedCornerShape(8.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                text = "Alasan Penolakan Admin: ${unit.rejectionReason}",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Color(0xFF9F1239),
+                                                modifier = Modifier.padding(8.dp)
+                                            )
+                                        }
+                                    }
+
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
                                         OutlinedButton(
                                             onClick = { editingMotorcycle = unit },
-                                            shape = RoundedCornerShape(10.dp)
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                         ) {
                                             Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Ubah Harga/Status", fontSize = 11.sp)
+                                            Text("Ubah Harga/Status", fontSize = 11.sp, maxLines = 1)
                                         }
 
                                         OutlinedButton(
-                                            onClick = { onDeleteMotorcycle(unit.id) },
+                                            onClick = { pendingDeleteMotorcycle = unit },
                                             shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                             colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonRedPrimary)
                                         ) {
                                             Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(14.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Arsipkan", fontSize = 11.sp)
+                                            Text("Arsipkan", fontSize = 11.sp, maxLines = 1)
                                         }
                                     }
                                 }
@@ -226,7 +279,8 @@ fun GarageAndActivityScreen(
                                 inq = inq,
                                 isSellerView = true,
                                 onRespondSeller = onRespondSellerInquiry,
-                                onCancelBuyer = onCancelBuyerInquiry
+                                onCancelBuyer = onCancelBuyerInquiry,
+                                onShowError = onShowError
                             )
                         }
                     }
@@ -242,7 +296,8 @@ fun GarageAndActivityScreen(
                                 inq = inq,
                                 isSellerView = false,
                                 onRespondSeller = onRespondSellerInquiry,
-                                onCancelBuyer = onCancelBuyerInquiry
+                                onCancelBuyer = onCancelBuyerInquiry,
+                                onShowError = onShowError
                             )
                         }
                     }
@@ -259,7 +314,10 @@ fun GarageAndActivityScreen(
                             Text(
                                 text = "Notifikasi Sistem (${uiState.unreadNotificationCount} belum dibaca)",
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
                             )
                             if (uiState.unreadNotificationCount > 0) {
                                 TextButton(onClick = onMarkAllNotificationsRead) {
@@ -316,10 +374,15 @@ fun GarageAndActivityScreen(
                         value = priceStr,
                         onValueChange = { priceStr = it.filter { ch -> ch.isDigit() } },
                         label = { Text("Harga Penjual (Rp)") },
-                        singleLine = true
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
                     )
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         listOf("available", "booked", "sold").forEach { st ->
                             FilterChip(
                                 selected = statusStr == st,
@@ -348,6 +411,68 @@ fun GarageAndActivityScreen(
             }
         )
     }
+
+    // Confirm Archive / Delete Listing Dialog
+    pendingDeleteMotorcycle?.let { unit ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteMotorcycle = null },
+            title = { Text("Arsipkan Listing Motor?", fontWeight = FontWeight.Black, fontSize = 16.sp) },
+            text = {
+                Text(
+                    text = "Listing \"${unit.title}\" akan diarsipkan dan tidak lagi tampil di katalog showroom. Lanjutkan?",
+                    fontSize = 13.sp,
+                    color = ZincTextSecondary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteMotorcycle(unit.id)
+                        pendingDeleteMotorcycle = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonRedPrimary)
+                ) {
+                    Text("Ya, Arsipkan", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteMotorcycle = null }) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+
+    // Confirm Logout Dialog
+    if (showLogoutConfirm) {
+        AlertDialog(
+            onDismissRequest = { showLogoutConfirm = false },
+            title = { Text("Keluar dari Akun?", fontWeight = FontWeight.Black, fontSize = 16.sp) },
+            text = {
+                Text(
+                    text = "Anda akan keluar dari sesi ${uiState.currentUser?.email ?: "MotoLens"}. Anda perlu login kembali untuk mengakses Garasi & Kamera Inspeksi AI.",
+                    fontSize = 13.sp,
+                    color = ZincTextSecondary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showLogoutConfirm = false
+                        onLogout()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonRedPrimary)
+                ) {
+                    Text("Keluar", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutConfirm = false }) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -355,8 +480,23 @@ private fun InquiryCard(
     inq: InquiryItemDto,
     isSellerView: Boolean,
     onRespondSeller: (Int, String) -> Unit,
-    onCancelBuyer: (Int) -> Unit
+    onCancelBuyer: (Int) -> Unit,
+    onShowError: (String) -> Unit
 ) {
+    val uriHandler = LocalUriHandler.current
+    val isApprovedStatus = inq.status.equals("accepted", ignoreCase = true) ||
+        inq.status.equals("approved", ignoreCase = true)
+    val contactPhone = if (isSellerView) {
+        inq.buyer?.phone?.takeIf { it.isNotBlank() } ?: inq.buyer?.phoneWhatsapp?.takeIf { it.isNotBlank() }
+    } else {
+        inq.seller?.phone?.takeIf { it.isNotBlank() } ?: inq.seller?.phoneWhatsapp?.takeIf { it.isNotBlank() }
+    }
+    val waUrl = Formatters.buildWhatsAppSurveyUrl(
+        rawPhone = contactPhone,
+        motorTitle = inq.motorcycle?.title ?: "Motor #${inq.motorcycleId}",
+        appointmentDate = inq.appointmentDate
+    )
+
     Card(
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = CardSurfaceWhite),
@@ -369,12 +509,18 @@ private fun InquiryCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = inq.motorcycle?.title ?: "Motor #${inq.motorcycleId}",
                     fontWeight = FontWeight.ExtraBold,
-                    fontSize = 14.sp
+                    fontSize = 14.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
                 )
                 Text(
                     text = inq.status.uppercase(),
@@ -392,13 +538,22 @@ private fun InquiryCard(
 
             Text(
                 text = if (isSellerView) {
-                    "Pembeli: ${inq.buyer?.name ?: "-"} (${inq.buyer?.phoneWhatsapp ?: "-"})"
+                    "Pembeli: ${inq.buyer?.name ?: "-"} (${contactPhone ?: "-"})"
                 } else {
-                    "Penjual: ${inq.seller?.name ?: "-"} (${inq.seller?.phoneWhatsapp ?: "-"})"
+                    "Penjual: ${inq.seller?.name ?: "-"} (${contactPhone ?: "-"})"
                 },
                 fontSize = 11.sp,
                 color = ZincTextSecondary
             )
+
+            if ((inq.offeredPrice ?: 0L) > 0L) {
+                Text(
+                    text = "Tawaran Harga: ${Formatters.formatRupiah(inq.offeredPrice!!)}",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SemanticGoodDealText
+                )
+            }
 
             if (!inq.notes.isNullOrBlank()) {
                 Text(
@@ -408,29 +563,21 @@ private fun InquiryCard(
                 )
             }
 
-            val uriHandler = LocalUriHandler.current
-            val isApprovedStatus = inq.status.equals("accepted", ignoreCase = true) ||
-                inq.status.equals("approved", ignoreCase = true)
-            val contactPhone = if (isSellerView) {
-                inq.buyer?.phone ?: inq.buyer?.phoneWhatsapp
-            } else {
-                inq.seller?.phone ?: inq.seller?.phoneWhatsapp
-            }
-            val waUrl = Formatters.buildWhatsAppSurveyUrl(
-                rawPhone = contactPhone,
-                motorTitle = inq.motorcycle?.title ?: "Motor #${inq.motorcycleId}",
-                appointmentDate = inq.appointmentDate
-            )
-
             if (isApprovedStatus && waUrl != null) {
                 Button(
-                    onClick = { uriHandler.openUri(waUrl) },
+                    onClick = {
+                        try {
+                            uriHandler.openUri(waUrl)
+                        } catch (_: Exception) {
+                            onShowError("WhatsApp atau browser tidak tersedia untuk membuka kontak (${contactPhone ?: "-"}). ")
+                        }
+                    },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Chat,
+                        imageVector = Icons.AutoMirrored.Filled.Chat,
                         contentDescription = null,
                         modifier = Modifier.size(15.dp)
                     )

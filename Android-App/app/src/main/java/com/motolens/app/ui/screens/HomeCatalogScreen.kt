@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.sp
 import com.motolens.app.ui.components.MotorcycleShowroomCard
 import com.motolens.app.ui.theme.*
 import com.motolens.app.ui.viewmodel.MotoLensUiState
+import kotlinx.coroutines.delay
 
 private val POPULAR_BRANDS = listOf("", "Honda", "Yamaha", "Kawasaki", "Suzuki", "Vespa")
 private val PRICE_LABELS = listOf(
@@ -39,7 +40,19 @@ fun HomeCatalogScreen(
     onOpenCameraScanner: () -> Unit,
     onOpenServerDialog: () -> Unit
 ) {
-    var localSearch by remember(uiState.searchQuery) { mutableStateOf(uiState.searchQuery) }
+    var localSearch by remember { mutableStateOf(uiState.searchQuery) }
+
+    // Debounce live search (~350ms) so typing does not flood the catalog API on every keystroke
+    LaunchedEffect(localSearch) {
+        if (localSearch == uiState.searchQuery) return@LaunchedEffect
+        delay(350L)
+        onUpdateFilters(
+            localSearch,
+            uiState.selectedBrand,
+            uiState.selectedPriceLabel,
+            uiState.selectedConditionGrade
+        )
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -146,15 +159,7 @@ fun HomeCatalogScreen(
             ) {
                 OutlinedTextField(
                     value = localSearch,
-                    onValueChange = {
-                        localSearch = it
-                        onUpdateFilters(
-                            it,
-                            uiState.selectedBrand,
-                            uiState.selectedPriceLabel,
-                            uiState.selectedConditionGrade
-                        )
-                    },
+                    onValueChange = { localSearch = it },
                     placeholder = { Text("Cari PCX 160, NMAX, Vario, Denpasar...", fontSize = 12.sp) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     trailingIcon = {

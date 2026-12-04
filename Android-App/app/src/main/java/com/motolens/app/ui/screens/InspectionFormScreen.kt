@@ -2,14 +2,17 @@ package com.motolens.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,6 +21,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -25,6 +30,7 @@ import com.motolens.app.ui.components.HybridVehicleModelInput
 import com.motolens.app.ui.theme.*
 import com.motolens.app.ui.viewmodel.MotoLensUiState
 import com.motolens.app.util.MotorcycleModelMatcher
+import java.util.Calendar
 
 /**
  * Vehicle Specification Form after Live CameraX Capture (`InspectionFormScreen`).
@@ -53,18 +59,20 @@ fun InspectionFormScreen(
         }
     }
 
+    val currentYear = remember { Calendar.getInstance().get(Calendar.YEAR) }
     var brandInput by remember { mutableStateOf(uiState.inspectedBrand) }
     var modelInput by remember { mutableStateOf(uiState.inspectedModelName) }
     var yearStr by remember { mutableStateOf(uiState.inspectedYear.toString()) }
-    var odometerStr by remember { mutableStateOf("14500") }
+    var odometerStr by remember { mutableStateOf("") }
     var taxStatus by remember { mutableStateOf("active") }
-    var sellerPriceStr by remember { mutableStateOf("24500000") }
+    var sellerPriceStr by remember { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }
 
     val resolvedSelection = remember(models, brandInput, modelInput) {
         MotorcycleModelMatcher.resolveSelection(models, brandInput, modelInput)
     }
     val photoFile = uiState.capturedPhotoFile
+    val hasValidPhoto = photoFile != null && photoFile.exists() && photoFile.length() > 0L
     val fileSizeKb = (photoFile?.length() ?: 0L) / 1024L
 
     Column(
@@ -82,7 +90,7 @@ fun InspectionFormScreen(
             color = ZincTextPrimary
         )
 
-        // 1. Captured CameraX Photo Preview Card
+        // 1. Captured CameraX Photo Preview Card (with null photo guard)
         Card(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = CarbonBlack),
@@ -94,34 +102,64 @@ fun InspectionFormScreen(
                         .fillMaxWidth()
                         .height(190.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(CarbonSurface)
+                        .background(CarbonSurface),
+                    contentAlignment = Alignment.Center
                 ) {
-                    AsyncImage(
-                        model = photoFile,
-                        contentDescription = "Foto CameraX",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    if (hasValidPhoto) {
+                        AsyncImage(
+                            model = photoFile,
+                            contentDescription = "Foto CameraX",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
 
-                    Surface(
-                        color = CrimsonRedPrimary,
-                        contentColor = Color.White,
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        Surface(
+                            color = CrimsonRedPrimary,
+                            contentColor = Color.White,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(8.dp)
                         ) {
-                            Icon(Icons.Default.Verified, contentDescription = null, modifier = Modifier.size(12.dp))
-                            Text(
-                                text = "ANDROID_CAMERA (${fileSizeKb} KB <= 2MB)",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Black
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Default.Verified, contentDescription = null, modifier = Modifier.size(12.dp))
+                                Text(
+                                    text = "ANDROID_CAMERA (${fileSizeKb} KB <= 2MB)",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                            }
+                        }
+                    } else {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(16.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = Color(0xFFFBBF24),
+                                modifier = Modifier.size(32.dp)
                             )
+                            Text(
+                                text = "Foto kamera belum tersedia. Ambil foto langsung melalui CameraX.",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Button(
+                                onClick = onRetakePhoto,
+                                colors = ButtonDefaults.buttonColors(containerColor = CrimsonRedPrimary)
+                            ) {
+                                Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Buka Kamera", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
@@ -138,7 +176,12 @@ fun InspectionFormScreen(
                             "EXIF Normalized • Siap dikirim ke ONNX Runtime"
                         },
                         color = Color(0xFFA1A1AA),
-                        fontSize = 11.sp
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
                     )
 
                     TextButton(onClick = onRetakePhoto) {
@@ -190,36 +233,42 @@ fun InspectionFormScreen(
                     onReloadModels = onReloadModels
                 )
 
-                if (validationError != null) {
-                    Text(
-                        text = validationError!!,
-                        color = CrimsonRedPrimary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = yearStr,
-                        onValueChange = { yearStr = it.filter { ch -> ch.isDigit() }.take(4) },
-                        label = { Text("Tahun Pembuatan") },
+                        onValueChange = {
+                            yearStr = it.filter { ch -> ch.isDigit() }.take(4)
+                            validationError = null
+                        },
+                        label = { Text("Tahun", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        placeholder = { Text("Contoh: 2023") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
 
                     OutlinedTextField(
                         value = odometerStr,
-                        onValueChange = { odometerStr = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("Odometer (KM)") },
+                        onValueChange = {
+                            odometerStr = it.filter { ch -> ch.isDigit() }
+                            validationError = null
+                        },
+                        label = { Text("Odometer (KM)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        placeholder = { Text("Contoh: 14500") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                 }
 
-                // Tax Status Selector
+                // Tax Status Selector (horizontally scrollable to prevent clipping on narrow screens)
                 Text("Status Pajak STNK:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     FilterChip(
                         selected = taxStatus == "active",
                         onClick = { taxStatus = "active" },
@@ -242,35 +291,62 @@ fun InspectionFormScreen(
 
                 OutlinedTextField(
                     value = sellerPriceStr,
-                    onValueChange = { sellerPriceStr = it.filter { ch -> ch.isDigit() } },
+                    onValueChange = {
+                        sellerPriceStr = it.filter { ch -> ch.isDigit() }
+                        validationError = null
+                    },
                     label = { Text("Rencana Harga Jual Penjual (Rp - Opsional)") },
                     placeholder = { Text("Contoh: 24500000") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                if (validationError != null) {
+                    Text(
+                        text = validationError!!,
+                        color = CrimsonRedPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
                 Button(
                     onClick = {
+                        if (!hasValidPhoto) {
+                            validationError = "Foto kamera belum tersedia. Silakan ambil foto melalui CameraX."
+                            return@Button
+                        }
                         if (resolvedSelection.brand.isBlank() || resolvedSelection.modelName.isBlank()) {
                             validationError = "Merek dan tipe/model motor wajib diisi atau dipilih terlebih dahulu."
+                            return@Button
+                        }
+                        val parsedYear = yearStr.toIntOrNull()
+                        if (parsedYear == null || parsedYear !in 1980..(currentYear + 1)) {
+                            validationError = "Masukkan tahun pembuatan yang valid (1980–${currentYear + 1})."
+                            return@Button
+                        }
+                        val parsedOdo = odometerStr.toIntOrNull()
+                        if (parsedOdo == null || parsedOdo < 0) {
+                            validationError = "Masukkan angka odometer (KM) motor terlebih dahulu."
                             return@Button
                         }
                         onRunInspection(
                             resolvedSelection.motorcycleModelId,
                             resolvedSelection.brand,
                             resolvedSelection.modelName,
-                            yearStr.toIntOrNull() ?: 2023,
-                            odometerStr.toIntOrNull() ?: 10000,
+                            parsedYear,
+                            parsedOdo,
                             taxStatus,
                             sellerPriceStr.toLongOrNull()
                         )
                     },
-                    enabled = !uiState.isInspecting,
+                    enabled = !uiState.isInspecting && hasValidPhoto,
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonRedPrimary),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .defaultMinSize(minHeight = 52.dp)
                 ) {
                     if (uiState.isInspecting) {
                         CircularProgressIndicator(
@@ -279,14 +355,21 @@ fun InspectionFormScreen(
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text("Menjalankan Inferensi YOLOv8 ONNX...", fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Menjalankan Inferensi YOLOv8 ONNX...",
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     } else {
                         Icon(Icons.Default.Memory, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Jalankan Deteksi AI & Estimasi Harga",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Black
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Black,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

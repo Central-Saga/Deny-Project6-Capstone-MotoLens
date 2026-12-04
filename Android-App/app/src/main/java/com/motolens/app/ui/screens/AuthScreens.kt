@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -14,7 +15,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.motolens.app.ui.theme.*
@@ -29,6 +32,7 @@ fun LoginScreen(
 ) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -126,6 +130,7 @@ fun LoginScreen(
                         password = "Password123!"
                         onLogin("user@motolens.id", "Password123!")
                     },
+                    enabled = !uiState.isLoading,
                     colors = ButtonDefaults.buttonColors(containerColor = CarbonBlack),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -159,6 +164,7 @@ fun LoginScreen(
                     onValueChange = { email = it },
                     label = { Text("Email") },
                     placeholder = { Text("user@motolens.id") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -167,13 +173,23 @@ fun LoginScreen(
                     value = password,
                     onValueChange = { password = it },
                     label = { Text("Password") },
-                    visualTransformation = PasswordVisualTransformation(),
+                    placeholder = { Text("Masukkan kata sandi") },
+                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    trailingIcon = {
+                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                            Icon(
+                                imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = if (passwordVisible) "Sembunyikan Password" else "Tampilkan Password"
+                            )
+                        }
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 Button(
-                    onClick = { onLogin(email, password) },
+                    onClick = { onLogin(email.trim(), password) },
                     enabled = !uiState.isLoading,
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonRedPrimary),
                     shape = RoundedCornerShape(12.dp),
@@ -212,12 +228,14 @@ fun LoginScreen(
 fun RegisterScreen(
     uiState: MotoLensUiState,
     onRegister: (String, String, String, String) -> Unit,
-    onNavigateToLogin: () -> Unit
+    onNavigateToLogin: () -> Unit,
+    onOpenServerDialog: () -> Unit = {}
 ) {
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("081234567890") }
+    var phone by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -227,12 +245,33 @@ fun RegisterScreen(
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text(
-            text = "Registrasi Member MotoLens",
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Black,
-            color = ZincTextPrimary
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Registrasi Member MotoLens",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Black,
+                color = ZincTextPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedButton(
+                onClick = onOpenServerDialog,
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.SettingsEthernet,
+                    contentDescription = "Server URL",
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Server", fontSize = 11.sp)
+            }
+        }
+
         Text(
             text = "Pendaftaran publik otomatis menetapkan role 'user' sesuai kebijakan keamanan PRD Bab 11.1.",
             fontSize = 12.sp,
@@ -253,6 +292,7 @@ fun RegisterScreen(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("Nama Lengkap") },
+                    placeholder = { Text("Contoh: I Made Pratama") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -261,14 +301,18 @@ fun RegisterScreen(
                     value = email,
                     onValueChange = { email = it },
                     label = { Text("Alamat Email") },
+                    placeholder = { Text("Contoh: nama@email.com") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 OutlinedTextField(
                     value = phone,
-                    onValueChange = { phone = it },
+                    onValueChange = { phone = it.filter { ch -> ch.isDigit() || ch == '+' } },
                     label = { Text("Nomor WhatsApp Aktif") },
+                    placeholder = { Text("Contoh: 081234567890") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -277,13 +321,23 @@ fun RegisterScreen(
                     value = password,
                     onValueChange = { password = it },
                     label = { Text("Password (Min. 8 Karakter)") },
-                    visualTransformation = PasswordVisualTransformation(),
+                    placeholder = { Text("Minimal 8 karakter") },
+                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    trailingIcon = {
+                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                            Icon(
+                                imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = if (passwordVisible) "Sembunyikan Password" else "Tampilkan Password"
+                            )
+                        }
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 Button(
-                    onClick = { onRegister(name, email, password, phone) },
+                    onClick = { onRegister(name.trim(), email.trim(), password, phone.trim()) },
                     enabled = !uiState.isLoading,
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonRedPrimary),
                     shape = RoundedCornerShape(12.dp),
@@ -291,7 +345,15 @@ fun RegisterScreen(
                         .fillMaxWidth()
                         .height(48.dp)
                 ) {
-                    Text("Daftar & Masuk", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                    if (uiState.isLoading) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    } else {
+                        Text("Daftar & Masuk", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                    }
                 }
 
                 TextButton(

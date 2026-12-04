@@ -36,6 +36,8 @@ export function InspectSimulatorWorkspace({
 
   const [models, setModels] = useState<MotorcycleModelRef[]>([]);
   const [selectedModelId, setSelectedModelId] = useState<string>('');
+  const [customBrand, setCustomBrand] = useState<string>('');
+  const [customModel, setCustomModel] = useState<string>('');
   const [year, setYear] = useState<number>(2022);
   const [odometerKm, setOdometerKm] = useState<number>(15000);
   const [taxStatus, setTaxStatus] = useState<TaxStatus>('active');
@@ -77,7 +79,16 @@ export function InspectSimulatorWorkspace({
       return;
     }
 
-    if (!selectedModelId) {
+    const isCustomMode = selectedModelId === '__custom__';
+
+    if (isCustomMode) {
+      if (!customBrand.trim() || !customModel.trim()) {
+        setErrorMsg(
+          'Silakan isi Merek dan Tipe/Model motor kustom terlebih dahulu.'
+        );
+        return;
+      }
+    } else if (!selectedModelId) {
       setErrorMsg('Silakan pilih model referensi motor.');
       return;
     }
@@ -86,7 +97,9 @@ export function InspectSimulatorWorkspace({
     try {
       const res = await inspectionService.inspect({
         photo: photoFile,
-        motorcycle_model_id: Number(selectedModelId),
+        motorcycle_model_id: isCustomMode ? null : Number(selectedModelId),
+        brand: isCustomMode ? customBrand.trim() : undefined,
+        model: isCustomMode ? customModel.trim() : undefined,
         year: Number(year),
         odometer_km: Number(odometerKm),
         tax_status: taxStatus,
@@ -245,12 +258,46 @@ export function InspectSimulatorWorkspace({
                       {formatCurrency(m.standard_price)}
                     </option>
                   ))}
+                  <option value="__custom__">
+                    + Lainnya (Ketik Merek &amp; Model Kustom Sendiri)
+                  </option>
                 </select>
-                {selectedModel && (
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Harga standar pasar:{' '}
-                    {formatCurrency(selectedModel.standard_price)}
-                  </p>
+                {selectedModelId === '__custom__' ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3 p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200">
+                    <div>
+                      <label className="block text-[11px] font-bold text-indigo-950 mb-1">
+                        Merek Motor (Kustom)
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={customBrand}
+                        onChange={(e) => setCustomBrand(e.target.value)}
+                        placeholder="Contoh: Polytron, Vespa, Royal Enfield"
+                        className="w-full px-3 py-2 rounded-lg border border-indigo-200 bg-white text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-indigo-950 mb-1">
+                        Tipe / Model Motor (Kustom)
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={customModel}
+                        onChange={(e) => setCustomModel(e.target.value)}
+                        placeholder="Contoh: Fox-R Electric, Stylo 160"
+                        className="w-full px-3 py-2 rounded-lg border border-indigo-200 bg-white text-xs"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  selectedModel && (
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Harga standar pasar:{' '}
+                      {formatCurrency(selectedModel.standard_price)}
+                    </p>
+                  )
                 )}
               </div>
 

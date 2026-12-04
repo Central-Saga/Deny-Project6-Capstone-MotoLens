@@ -1,12 +1,15 @@
 package com.motolens.app.ui.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.motolens.app.data.local.SessionManager
@@ -16,12 +19,15 @@ import com.motolens.app.ui.theme.SemanticGoodDealText
 import com.motolens.app.ui.theme.ZincTextSecondary
 
 /**
- * Dynamic Server API URL Dialog (No APK Rebuild Needed — PRD Bab 9 & Bab 12)
+ * Dynamic Server API URL Dialog (No APK Rebuild Needed — PRD Bab 9 & Bab 12).
+ * "Tes Koneksi" probes the candidate URL transiently without overwriting the saved URL
+ * unless the user explicitly taps "Simpan URL".
  */
 @Composable
 fun ServerUrlDialog(
     currentUrl: String,
     healthStatusMessage: String?,
+    isTestingHealth: Boolean = false,
     onSaveUrl: (String) -> Unit,
     onTestHealth: (String) -> Unit,
     onDismiss: () -> Unit
@@ -45,7 +51,10 @@ fun ServerUrlDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(
                     text = "Preset Cepat:",
                     fontSize = 11.sp,
@@ -56,17 +65,31 @@ fun ServerUrlDialog(
                     OutlinedButton(
                         onClick = { inputUrl = SessionManager.PRESET_EMULATOR_URL },
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
                     ) {
-                        Text("Emulator (10.0.2.2)", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Emulator (10.0.2.2)",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
 
                     OutlinedButton(
                         onClick = { inputUrl = SessionManager.PRESET_ADB_LOCALHOST_URL },
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
                     ) {
-                        Text("ADB (127.0.0.1)", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "ADB (127.0.0.1)",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
 
@@ -88,7 +111,8 @@ fun ServerUrlDialog(
                 if (!healthStatusMessage.isNullOrBlank()) {
                     Surface(
                         color = Color(0xFFF1F5F9),
-                        shape = RoundedCornerShape(8.dp)
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = healthStatusMessage,
@@ -107,19 +131,30 @@ fun ServerUrlDialog(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = { onTestHealth(inputUrl) },
-                    shape = RoundedCornerShape(10.dp)
+                    enabled = !isTestingHealth && inputUrl.isNotBlank(),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                 ) {
-                    Text("Tes Koneksi", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    if (isTestingHealth) {
+                        CircularProgressIndicator(
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    } else {
+                        Text("Tes Koneksi", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
                 }
                 Button(
                     onClick = {
                         onSaveUrl(inputUrl)
                         onDismiss()
                     },
+                    enabled = inputUrl.isNotBlank(),
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonRedPrimary),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                 ) {
-                    Text("Simpan URL", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("Simpan URL", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         },
