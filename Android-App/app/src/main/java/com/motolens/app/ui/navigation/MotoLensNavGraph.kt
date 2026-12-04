@@ -230,6 +230,7 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
                 InspectionFormScreen(
                     uiState = uiState,
                     onRetakePhoto = { navController.popBackStack() },
+                    onReloadModels = { viewModel.loadReferenceModels() },
                     onRunInspection = { modelId, brand, modelName, year, odo, tax, sellerPrice ->
                         viewModel.runCameraInspection(
                             motorcycleModelId = modelId,
@@ -250,6 +251,7 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
             composable(Routes.INSPECTION_RESULT) {
                 InspectionResultScreen(
                     uiState = uiState,
+                    onReloadModels = { viewModel.loadReferenceModels() },
                     onSubmitFeedback = { id, type, comment ->
                         viewModel.submitInspectionFeedback(id, type, comment)
                     },

@@ -70,11 +70,19 @@ data class MotorcycleModelRefDto(
     @SerializedName("brand") val brand: String = "",
     @SerializedName("model_name") val modelName: String = "",
     @SerializedName("full_name") val fullName: String? = null,
-    @SerializedName("category") val category: String = "matic",
+    @SerializedName("category") val category: String? = "matic",
     @SerializedName("engine_cc") val engineCc: Int = 150,
     @SerializedName("standard_price") val standardPrice: Long = 0L,
-    @SerializedName("is_active") val isActive: Boolean = true
+    @SerializedName("base_price") val basePrice: Long? = null,
+    @SerializedName("price_source") val priceSource: String? = null,
+    @SerializedName("price_reference_date") val priceReferenceDate: String? = null,
+    @SerializedName("is_active") val isActive: Boolean = true,
+    @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("updated_at") val updatedAt: String? = null
 ) {
+    val effectiveStandardPrice: Long
+        get() = if (standardPrice > 0L) standardPrice else (basePrice ?: 0L)
+
     val displayTitle: String
         get() = fullName ?: "$brand $modelName (${engineCc}cc)"
 }

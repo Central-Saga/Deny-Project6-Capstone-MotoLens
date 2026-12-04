@@ -4,7 +4,9 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.motolens.app.data.model.ApiResponse
 import com.motolens.app.data.model.MotorcycleDetailDto
+import com.motolens.app.data.model.MotorcycleModelRefDto
 import com.motolens.app.util.Formatters
+import com.motolens.app.util.MotorcycleModelMatcher
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -140,5 +142,86 @@ class ApiModelAndRepositoryTest {
         val bbox = cert.allDetections.first().parsedBbox
         assertNotNull(bbox)
         assertEquals(110f, bbox!!.x1, 0.01f)
+    }
+
+    @Test
+    fun `Gson deserializes full 25-model motorcycle-models response with empty meta object`() {
+        val rawModelsJson = """
+            {
+              "success": true,
+              "message": "Daftar model referensi berhasil diambil.",
+              "data": [
+                {"id":7,"brand":"Honda","model_name":"ADV 160","engine_cc":160,"category":"matic","standard_price":36500000,"base_price":36500000,"price_source":"OTR Bali 2026","price_reference_date":"2026-01-01","is_active":true,"created_at":"2026-01-01T00:00:00.000000Z","updated_at":"2026-01-01T00:00:00.000000Z"},
+                {"id":1,"brand":"Honda","model_name":"Beat","engine_cc":110,"category":"matic","standard_price":18500000,"base_price":18500000,"price_source":"OTR Bali 2026","price_reference_date":"2026-01-01","is_active":true},
+                {"id":10,"brand":"Honda","model_name":"CB150R Streetfire","engine_cc":150,"category":"sport","standard_price":31500000,"base_price":31500000,"is_active":true},
+                {"id":11,"brand":"Honda","model_name":"CBR150R","engine_cc":150,"category":"sport","standard_price":38500000,"base_price":38500000,"is_active":true},
+                {"id":3,"brand":"Honda","model_name":"Genio","engine_cc":110,"category":"matic","standard_price":20000000,"base_price":20000000,"is_active":true},
+                {"id":6,"brand":"Honda","model_name":"PCX 160","engine_cc":160,"category":"matic","standard_price":33000000,"base_price":33000000,"is_active":true},
+                {"id":9,"brand":"Honda","model_name":"Revo","engine_cc":110,"category":"bebek","standard_price":16500000,"base_price":16500000,"is_active":true},
+                {"id":2,"brand":"Honda","model_name":"Scoopy","engine_cc":110,"category":"matic","standard_price":22500000,"base_price":22500000,"is_active":true},
+                {"id":8,"brand":"Honda","model_name":"Supra X 125","engine_cc":125,"category":"bebek","standard_price":19500000,"base_price":19500000,"is_active":true},
+                {"id":4,"brand":"Honda","model_name":"Vario 125","engine_cc":125,"category":"matic","standard_price":23500000,"base_price":23500000,"is_active":true},
+                {"id":5,"brand":"Honda","model_name":"Vario 160","engine_cc":160,"category":"matic","standard_price":27500000,"base_price":27500000,"is_active":true},
+                {"id":24,"brand":"Kawasaki","model_name":"KLX 150","engine_cc":150,"category":"trail","standard_price":34000000,"base_price":34000000,"is_active":true},
+                {"id":25,"brand":"Kawasaki","model_name":"Ninja 250","engine_cc":250,"category":"sport","standard_price":68000000,"base_price":68000000,"is_active":true},
+                {"id":22,"brand":"Suzuki","model_name":"GSX-R150","engine_cc":150,"category":"sport","standard_price":35500000,"base_price":35500000,"is_active":true},
+                {"id":21,"brand":"Suzuki","model_name":"Nex II","engine_cc":115,"category":"matic","standard_price":19500000,"base_price":19500000,"is_active":true},
+                {"id":23,"brand":"Suzuki","model_name":"Satria F150","engine_cc":150,"category":"bebek","standard_price":28500000,"base_price":28500000,"is_active":true},
+                {"id":17,"brand":"Yamaha","model_name":"Aerox 155","engine_cc":155,"category":"matic","standard_price":28500000,"base_price":28500000,"is_active":true},
+                {"id":14,"brand":"Yamaha","model_name":"Fazzio","engine_cc":125,"category":"matic","standard_price":23000000,"base_price":23000000,"is_active":true},
+                {"id":15,"brand":"Yamaha","model_name":"Filano","engine_cc":125,"category":"matic","standard_price":27000000,"base_price":27000000,"is_active":true},
+                {"id":13,"brand":"Yamaha","model_name":"Gear 125","engine_cc":125,"category":"matic","standard_price":19000000,"base_price":19000000,"is_active":true},
+                {"id":18,"brand":"Yamaha","model_name":"Lexi LX 155","engine_cc":155,"category":"matic","standard_price":25500000,"base_price":25500000,"is_active":true},
+                {"id":12,"brand":"Yamaha","model_name":"Mio M3 125","engine_cc":125,"category":"matic","standard_price":18000000,"base_price":18000000,"is_active":true},
+                {"id":16,"brand":"Yamaha","model_name":"NMAX 155","engine_cc":155,"category":"matic","standard_price":34000000,"base_price":34000000,"is_active":true},
+                {"id":20,"brand":"Yamaha","model_name":"R15 Connected","engine_cc":155,"category":"sport","standard_price":40000000,"base_price":40000000,"is_active":true},
+                {"id":19,"brand":"Yamaha","model_name":"Vixion R","engine_cc":155,"category":"sport","standard_price":33500000,"base_price":33500000,"is_active":true}
+              ],
+              "meta": {}
+            }
+        """.trimIndent()
+
+        val type = object : TypeToken<ApiResponse<List<MotorcycleModelRefDto>>>() {}.type
+        val parsed: ApiResponse<List<MotorcycleModelRefDto>> = gson.fromJson(rawModelsJson, type)
+
+        assertTrue(parsed.success)
+        assertNotNull(parsed.meta)
+        val models = parsed.data
+        assertNotNull(models)
+        assertEquals(25, models!!.size)
+
+        val first = models.first()
+        assertEquals(7, first.id)
+        assertEquals("Honda", first.brand)
+        assertEquals("ADV 160", first.modelName)
+        assertEquals(36_500_000L, first.effectiveStandardPrice)
+        assertEquals("OTR Bali 2026", first.priceSource)
+
+        val brands = MotorcycleModelMatcher.distinctBrands(models)
+        assertEquals(listOf("Honda", "Kawasaki", "Suzuki", "Yamaha"), brands)
+
+        val hondaModels = MotorcycleModelMatcher.suggestModelsForBrand(
+            models = models,
+            brandInput = "Honda",
+            modelQuery = "",
+            isFiltering = false
+        )
+        assertEquals(11, hondaModels.size)
+        assertEquals(
+            listOf(
+                "ADV 160",
+                "Beat",
+                "CB150R Streetfire",
+                "CBR150R",
+                "Genio",
+                "PCX 160",
+                "Revo",
+                "Scoopy",
+                "Supra X 125",
+                "Vario 125",
+                "Vario 160"
+            ),
+            hondaModels.map { it.modelName }
+        )
     }
 }

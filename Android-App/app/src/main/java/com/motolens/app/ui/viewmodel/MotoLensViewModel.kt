@@ -24,6 +24,8 @@ data class MotoLensUiState(
     // Catalog & Filters
     val catalogItems: List<MotorcycleListItemDto> = emptyList(),
     val motorcycleModels: List<MotorcycleModelRefDto> = emptyList(),
+    val isLoadingModels: Boolean = false,
+    val modelsErrorMessage: String? = null,
     val searchQuery: String = "",
     val selectedBrand: String = "",
     val selectedPriceLabel: String = "",
@@ -109,6 +111,8 @@ class MotoLensViewModel(
                             healthCheckMessage = "Server Online & Healthy (${health.status} • ${health.version ?: "v1.0.0"})"
                         )
                     }
+                    loadReferenceModels()
+                    loadCatalog()
                 }
                 .onFailure { err ->
                     _uiState.update {
@@ -138,6 +142,9 @@ class MotoLensViewModel(
                             isAuthenticated = true,
                             successMessage = "Selamat datang kembali, ${user.name}!"
                         )
+                    }
+                    if (_uiState.value.motorcycleModels.isEmpty()) {
+                        loadReferenceModels()
                     }
                     refreshGarageAndActivity()
                     onSuccess()
@@ -175,6 +182,9 @@ class MotoLensViewModel(
                             successMessage = "Akun ${user.name} berhasil dibuat!"
                         )
                     }
+                    if (_uiState.value.motorcycleModels.isEmpty()) {
+                        loadReferenceModels()
+                    }
                     refreshGarageAndActivity()
                     onSuccess()
                 }
@@ -209,10 +219,31 @@ class MotoLensViewModel(
     // =========================================================================
 
     fun loadReferenceModels() {
+        _uiState.update { it.copy(isLoadingModels = true, modelsErrorMessage = null) }
         viewModelScope.launch {
-            repository.getMotorcycleModels().onSuccess { models ->
-                _uiState.update { it.copy(motorcycleModels = models) }
-            }
+            repository.getMotorcycleModels()
+                .onSuccess { models ->
+                    _uiState.update {
+                        it.copy(
+                            isLoadingModels = false,
+                            motorcycleModels = models,
+                            modelsErrorMessage = if (models.isEmpty()) {
+                                "Daftar model referensi dari server kosong. Anda tetap bisa mengetik manual atau muat ulang."
+                            } else {
+                                null
+                            }
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isLoadingModels = false,
+                            modelsErrorMessage = err.message
+                                ?: "Gagal memuat daftar merek & tipe motor dari server."
+                        )
+                    }
+                }
         }
     }
 
