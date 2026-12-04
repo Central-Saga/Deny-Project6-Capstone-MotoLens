@@ -41,11 +41,13 @@ export interface SellerBasic {
 
 export interface MotorcycleListItem {
   id: number;
+  motorcycle_model_id?: number | null;
   title: string;
   brand: string;
   model_name: string;
-  category: MotorcycleCategory | string;
-  engine_cc: number;
+  is_custom_model?: boolean;
+  category: MotorcycleCategory | string | null;
+  engine_cc: number | null;
   year: number;
   odometer_km: number;
   tax_status: TaxStatus | string;

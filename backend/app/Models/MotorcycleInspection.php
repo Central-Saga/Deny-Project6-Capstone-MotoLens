@@ -46,6 +46,9 @@ class MotorcycleInspection extends Model implements HasMedia
 
     protected $fillable = [
         'motorcycle_id',
+        'motorcycle_model_id',
+        'custom_brand',
+        'custom_model_name',
         'user_id',
         'model_name',
         'model_version',
@@ -111,6 +114,35 @@ class MotorcycleInspection extends Model implements HasMedia
     public function motorcycle(): BelongsTo
     {
         return $this->belongsTo(Motorcycle::class)->withTrashed();
+    }
+
+    public function motorcycleModel(): BelongsTo
+    {
+        return $this->belongsTo(MotorcycleModel::class);
+    }
+
+    public function resolvedBrand(): ?string
+    {
+        $custom = trim((string) ($this->custom_brand ?? ''));
+        if ($custom !== '') {
+            return $custom;
+        }
+
+        return $this->motorcycleModel?->brand
+            ?? ($this->price_calculation_snapshot['brand'] ?? null)
+            ?? $this->motorcycle?->resolvedBrand();
+    }
+
+    public function resolvedVehicleModelName(): ?string
+    {
+        $custom = trim((string) ($this->custom_model_name ?? ''));
+        if ($custom !== '') {
+            return $custom;
+        }
+
+        return $this->motorcycleModel?->model_name
+            ?? ($this->price_calculation_snapshot['model_name'] ?? null)
+            ?? $this->motorcycle?->resolvedModelName();
     }
 
     public function user(): BelongsTo

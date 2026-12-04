@@ -14,6 +14,7 @@ use App\Http\Resources\MotorcycleDetailResource;
 use App\Http\Resources\MotorcycleResource;
 use App\Models\Motorcycle;
 use App\Models\MotorcycleInspection;
+use App\Models\MotorcycleModel;
 use App\Models\MotorcyclePriceHistory;
 use App\Services\PriceEstimationService;
 use Illuminate\Http\JsonResponse;
@@ -202,9 +203,52 @@ class MotorcycleController extends Controller
         }
 
         $snapshot = $inspection->price_calculation_snapshot ?? [];
-        $modelId = $snapshot['motorcycle_model_id'] ?? null;
-        if (! $modelId && $inspection->motorcycle_id) {
-            $modelId = $inspection->motorcycle?->motorcycle_model_id;
+
+        // Selesaikan merek & model secara presisi tanpa fallback hardcoded ke ID 1 (Honda Beat)
+        $resolvedModelId = null;
+        $resolvedCustomBrand = null;
+        $resolvedCustomModelName = null;
+
+        $reqModelId = isset($validated['motorcycle_model_id']) ? (int) $validated['motorcycle_model_id'] : null;
+        $reqBrand = isset($validated['brand']) ? trim((string) $validated['brand']) : '';
+        $reqModel = isset($validated['model'])
+            ? trim((string) $validated['model'])
+            : (isset($validated['model_name']) ? trim((string) $validated['model_name']) : '');
+
+        if ($reqModelId !== null) {
+            $resolvedModelId = $reqModelId;
+        } elseif ($reqBrand !== '' && $reqModel !== '') {
+            $matchedModel = MotorcycleModel::findByBrandAndName($reqBrand, $reqModel);
+            if ($matchedModel !== null) {
+                $resolvedModelId = $matchedModel->id;
+            } else {
+                $resolvedCustomBrand = $reqBrand;
+                $resolvedCustomModelName = $reqModel;
+            }
+        } else {
+            // Ambil identitas model dari record inspeksi atau snapshot kalkulasi inspeksi
+            $inspModelId = $inspection->motorcycle_model_id
+                ?? (isset($snapshot['motorcycle_model_id']) && is_numeric($snapshot['motorcycle_model_id'])
+                    ? (int) $snapshot['motorcycle_model_id']
+                    : null)
+                ?? $inspection->motorcycle?->motorcycle_model_id;
+
+            if ($inspModelId !== null) {
+                $resolvedModelId = (int) $inspModelId;
+            } else {
+                $inspBrand = trim((string) ($inspection->custom_brand ?? ($snapshot['brand'] ?? '')));
+                $inspModel = trim((string) ($inspection->custom_model_name ?? ($snapshot['model_name'] ?? '')));
+
+                if ($inspBrand !== '' && $inspModel !== '') {
+                    $matchedModel = MotorcycleModel::findByBrandAndName($inspBrand, $inspModel);
+                    if ($matchedModel !== null) {
+                        $resolvedModelId = $matchedModel->id;
+                    } else {
+                        $resolvedCustomBrand = $inspBrand;
+                        $resolvedCustomModelName = $inspModel;
+                    }
+                }
+            }
         }
 
         $priceLabel = $this->priceService->labelFor(
@@ -221,7 +265,9 @@ class MotorcycleController extends Controller
 
         $motorcycle = DB::transaction(function () use (
             $user,
-            $modelId,
+            $resolvedModelId,
+            $resolvedCustomBrand,
+            $resolvedCustomModelName,
             $validated,
             $snapshot,
             $inspection,
@@ -230,7 +276,9 @@ class MotorcycleController extends Controller
         ): Motorcycle {
             $motorcycle = Motorcycle::create([
                 'user_id' => $user->id,
-                'motorcycle_model_id' => $modelId ?? 1,
+                'motorcycle_model_id' => $resolvedModelId,
+                'custom_brand' => $resolvedModelId ? null : $resolvedCustomBrand,
+                'custom_model_name' => $resolvedModelId ? null : $resolvedCustomModelName,
                 'title' => $validated['title'],
                 'description' => $validated['description'] ?? null,
                 'year' => (int) ($snapshot['vehicle_year'] ?? now()->year),
@@ -255,8 +303,13 @@ class MotorcycleController extends Controller
                 'moderation_status' => ModerationStatus::Pending->value,
             ]);
 
-            // Hubungkan inspeksi ke unit motor
-            $inspection->update(['motorcycle_id' => $motorcycle->id]);
+            // Hubungkan inspeksi ke unit motor serta sinkronkan identitas merek/model
+            $inspection->update([
+                'motorcycle_id' => $motorcycle->id,
+                'motorcycle_model_id' => $resolvedModelId,
+                'custom_brand' => $resolvedModelId ? null : $resolvedCustomBrand,
+                'custom_model_name' => $resolvedModelId ? null : $resolvedCustomModelName,
+            ]);
 
             // Copy media dari inspeksi ke foto utama motor bila tersedia
             $annotatedMedia = $inspection->getFirstMedia(MotorcycleInspection::MEDIA_ANNOTATED_PHOTO);

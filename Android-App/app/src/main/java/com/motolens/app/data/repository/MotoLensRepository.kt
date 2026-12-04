@@ -118,7 +118,9 @@ class MotoLensRepository(
      */
     suspend fun inspectFromCameraX(
         photoFile: File,
-        motorcycleModelId: Int,
+        motorcycleModelId: Int?,
+        brand: String? = null,
+        modelName: String? = null,
         year: Int,
         odometerKm: Int,
         taxStatus: String,
@@ -138,7 +140,9 @@ class MotoLensRepository(
 
         apiService.inspectMotorcycle(
             photo = photoPart,
-            motorcycleModelId = motorcycleModelId.toString().toRequestBody(textPlain),
+            motorcycleModelId = motorcycleModelId?.toString()?.toRequestBody(textPlain),
+            brand = brand?.trim()?.takeIf { it.isNotEmpty() }?.toRequestBody(textPlain),
+            model = modelName?.trim()?.takeIf { it.isNotEmpty() }?.toRequestBody(textPlain),
             year = year.toString().toRequestBody(textPlain),
             odometerKm = odometerKm.toString().toRequestBody(textPlain),
             taxStatus = taxStatus.toRequestBody(textPlain),
@@ -152,6 +156,9 @@ class MotoLensRepository(
 
     suspend fun publishMotorcycle(
         inspectionId: Int,
+        motorcycleModelId: Int? = null,
+        brand: String? = null,
+        modelName: String? = null,
         title: String,
         description: String?,
         sellerPrice: Long,
@@ -162,6 +169,9 @@ class MotoLensRepository(
         apiService.publishMotorcycle(
             PublishMotorcycleRequestDto(
                 inspectionId = inspectionId,
+                motorcycleModelId = motorcycleModelId,
+                brand = brand?.trim()?.takeIf { it.isNotEmpty() },
+                model = modelName?.trim()?.takeIf { it.isNotEmpty() },
                 title = title.trim(),
                 description = description?.trim()?.takeIf { it.isNotBlank() },
                 sellerPrice = sellerPrice,

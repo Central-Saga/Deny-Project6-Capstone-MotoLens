@@ -21,6 +21,7 @@ import com.motolens.app.ui.components.*
 import com.motolens.app.ui.theme.*
 import com.motolens.app.ui.viewmodel.MotoLensUiState
 import com.motolens.app.util.Formatters
+import com.motolens.app.util.MotorcycleModelMatcher
 
 /**
  * Displays YOLOv8 ONNX Inference Results (`InspectionResultScreen`):
@@ -28,7 +29,7 @@ import com.motolens.app.util.Formatters
  * - Detection counts per class (`Scratch`, `Dent`, `Accident`) & inference time (ms)
  * - Explainable Price Breakdown (Bab 4.8)
  * - AI Feedback submission (`POST /api/v1/inspections/{id}/feedback`)
- * - Direct Listing Publication (`POST /api/v1/motorcycles`)
+ * - Direct Listing Publication (`POST /api/v1/motorcycles`) with preserved / editable brand & model
  */
 @Composable
 fun InspectionResultScreen(
@@ -36,6 +37,9 @@ fun InspectionResultScreen(
     onSubmitFeedback: (inspectionId: Int, feedbackType: String, comment: String) -> Unit,
     onPublishListing: (
         inspectionId: Int,
+        modelId: Int?,
+        brand: String,
+        modelName: String,
         title: String,
         description: String?,
         sellerPrice: Long,
@@ -50,13 +54,32 @@ fun InspectionResultScreen(
         return
     }
 
+    val models = uiState.motorcycleModels
+    val initialBrand = inspection.resolvedBrand ?: uiState.inspectedBrand
+    val initialModel = inspection.resolvedVehicleModelName ?: uiState.inspectedModelName
+    val vehicleYear = inspection.priceBreakdown?.vehicleYear ?: uiState.inspectedYear
+
     var showBboxOverlay by remember { mutableStateOf(true) }
     var showFeedbackDialog by remember { mutableStateOf(false) }
 
-    var listingTitle by remember {
-        mutableStateOf("Unit Terverifikasi CameraX #${inspection.certificateNumber}")
+    var brandInput by remember(inspection.id) { mutableStateOf(initialBrand) }
+    var modelInput by remember(inspection.id) { mutableStateOf(initialModel) }
+
+    val resolvedSelection = remember(models, brandInput, modelInput) {
+        MotorcycleModelMatcher.resolveSelection(models, brandInput, modelInput)
     }
-    var sellerPriceStr by remember(inspection.mlPredictedPrice) {
+
+    val defaultTitle = remember(inspection.id, initialBrand, initialModel, vehicleYear) {
+        val label = listOf(initialBrand, initialModel).filter { it.isNotBlank() }.joinToString(" ")
+        if (label.isNotBlank()) {
+            "$label $vehicleYear — Terverifikasi AI"
+        } else {
+            "Unit Terverifikasi CameraX #${inspection.certificateNumber}"
+        }
+    }
+
+    var listingTitle by remember(inspection.id) { mutableStateOf(defaultTitle) }
+    var sellerPriceStr by remember(inspection.id, inspection.mlPredictedPrice) {
         mutableStateOf(
             (inspection.priceBreakdown?.sellerPrice ?: inspection.mlPredictedPrice).toString()
         )
@@ -65,6 +88,7 @@ fun InspectionResultScreen(
     var description by remember {
         mutableStateOf("Motor terawat, telah diinspeksi langsung melalui kamera Android MotoLens YOLOv8.")
     }
+    var publishValidationError by remember { mutableStateOf<String?>(null) }
 
     val imageModel = uiState.capturedPhotoFile
         ?: Formatters.resolveMediaUrl(
@@ -114,8 +138,20 @@ fun InspectionResultScreen(
                     fontWeight = FontWeight.Black
                 )
 
+                val vehicleLabel = listOf(resolvedSelection.brand, resolvedSelection.modelName)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" ")
+                if (vehicleLabel.isNotBlank()) {
+                    Text(
+                        text = "Unit: $vehicleLabel ($vehicleYear)",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFFFDE68A)
+                    )
+                }
+
                 Text(
-                    text = "Model: ${inspection.modelName} (${inspection.modelVersion}) • Latensi: ${inspection.inferenceTimeMs ?: 0} ms",
+                    text = "Model AI: ${inspection.modelName} (${inspection.modelVersion}) • Latensi: ${inspection.inferenceTimeMs ?: 0} ms",
                     fontSize = 11.sp,
                     color = Color(0xFFA1A1AA)
                 )
@@ -186,6 +222,30 @@ fun InspectionResultScreen(
                     color = ZincTextPrimary
                 )
 
+                // Konfirmasi / Edit Merek & Model (Hybrid Dropdown + Ketik Bebas)
+                HybridVehicleModelInput(
+                    models = models,
+                    brandValue = brandInput,
+                    modelValue = modelInput,
+                    onBrandChange = {
+                        brandInput = it
+                        publishValidationError = null
+                    },
+                    onModelChange = {
+                        modelInput = it
+                        publishValidationError = null
+                    }
+                )
+
+                if (publishValidationError != null) {
+                    Text(
+                        text = publishValidationError!!,
+                        color = CrimsonRedPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
                 OutlinedTextField(
                     value = listingTitle,
                     onValueChange = { listingTitle = it },
@@ -219,8 +279,15 @@ fun InspectionResultScreen(
 
                 Button(
                     onClick = {
+                        if (resolvedSelection.brand.isBlank() || resolvedSelection.modelName.isBlank()) {
+                            publishValidationError = "Merek dan tipe/model motor wajib diisi sebelum menerbitkan iklan."
+                            return@Button
+                        }
                         onPublishListing(
                             inspection.id,
+                            resolvedSelection.motorcycleModelId,
+                            resolvedSelection.brand,
+                            resolvedSelection.modelName,
                             listingTitle,
                             description,
                             sellerPriceStr.toLongOrNull() ?: inspection.mlPredictedPrice,

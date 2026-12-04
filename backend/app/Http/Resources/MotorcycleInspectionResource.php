@@ -23,10 +23,23 @@ class MotorcycleInspectionResource extends JsonResource
             $rawUrl = $this->getFirstMediaUrl(MotorcycleInspection::MEDIA_RAW_PHOTO);
         }
 
+        $snapshot = $this->price_calculation_snapshot ?? [];
+        $resolvedModelId = $this->motorcycle_model_id
+            ?? (isset($snapshot['motorcycle_model_id']) && is_numeric($snapshot['motorcycle_model_id'])
+                ? (int) $snapshot['motorcycle_model_id']
+                : null);
+        $resolvedBrand = $this->resolvedBrand();
+        $resolvedVehicleModel = $this->resolvedVehicleModelName();
+
         return [
             'id' => $this->id,
             'certificate_number' => sprintf('ML-CERT-%04d-%06d', $this->created_at?->year ?? now()->year, $this->id),
             'motorcycle_id' => $this->motorcycle_id,
+            'motorcycle_model_id' => $resolvedModelId,
+            'brand' => $resolvedBrand,
+            'vehicle_brand' => $resolvedBrand,
+            'vehicle_model_name' => $resolvedVehicleModel,
+            'is_custom_model' => $resolvedModelId === null && ! empty($resolvedBrand),
             'user_id' => $this->user_id,
             'model_name' => $this->model_name,
             'model_version' => $this->model_version,

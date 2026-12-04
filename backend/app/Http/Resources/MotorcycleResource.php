@@ -32,12 +32,14 @@ class MotorcycleResource extends JsonResource
 
         return [
             'id' => $this->id,
+            'motorcycle_model_id' => $this->motorcycle_model_id,
             'title' => $this->title,
-            'brand' => $this->motorcycleModel?->brand,
-            'model_name' => $this->motorcycleModel?->model_name,
+            'brand' => $this->resolvedBrand(),
+            'model_name' => $this->resolvedModelName(),
+            'is_custom_model' => $this->motorcycle_model_id === null,
             'category' => $this->motorcycleModel?->category instanceof \BackedEnum
                 ? $this->motorcycleModel->category->value
-                : $this->motorcycleModel?->category,
+                : ($this->motorcycleModel?->category ?? 'lainnya'),
             'engine_cc' => $this->motorcycleModel?->engine_cc,
             'year' => $this->year,
             'odometer_km' => $this->odometer_km,

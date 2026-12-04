@@ -44,7 +44,7 @@ class InspectionController extends Controller
         $inspection = $this->inspectionService->inspect(
             photo: $request->file('photo'),
             userId: $user->id,
-            motorcycleModelId: (int) $validated['motorcycle_model_id'],
+            motorcycleModelId: isset($validated['motorcycle_model_id']) ? (int) $validated['motorcycle_model_id'] : null,
             year: (int) $validated['year'],
             odometerKm: (int) $validated['odometer_km'],
             taxStatus: TaxStatus::from($validated['tax_status']),
@@ -52,8 +52,12 @@ class InspectionController extends Controller
             sourceType: isset($validated['source_type'])
                 ? SourceType::from($validated['source_type'])
                 : SourceType::WebUpload,
-            metadata: $metadata
+            metadata: $metadata,
+            brand: $validated['brand'] ?? null,
+            modelName: $validated['model'] ?? ($validated['model_name'] ?? null)
         );
+
+        $inspection->load(['motorcycleModel', 'media']);
 
         return $this->createdResponse(
             data: new MotorcycleInspectionResource($inspection),
@@ -66,7 +70,7 @@ class InspectionController extends Controller
      */
     public function show(Request $request, int $id): JsonResponse
     {
-        $inspection = MotorcycleInspection::with(['motorcycle', 'media'])->findOrFail($id);
+        $inspection = MotorcycleInspection::with(['motorcycle', 'motorcycleModel', 'media'])->findOrFail($id);
         $user = $request->user();
 
         if ($inspection->user_id !== $user->id && ! $user->hasRole('admin')) {
@@ -98,7 +102,7 @@ class InspectionController extends Controller
         }
 
         $inspections = MotorcycleInspection::where('motorcycle_id', $motorcycleId)
-            ->with(['media'])
+            ->with(['motorcycleModel', 'media'])
             ->latest('id')
             ->get();
 

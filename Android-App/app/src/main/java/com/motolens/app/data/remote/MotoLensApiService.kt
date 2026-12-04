@@ -76,7 +76,9 @@ interface MotoLensApiService {
     @POST("motorcycles/inspect")
     suspend fun inspectMotorcycle(
         @Part photo: MultipartBody.Part,
-        @Part("motorcycle_model_id") motorcycleModelId: RequestBody,
+        @Part("motorcycle_model_id") motorcycleModelId: RequestBody? = null,
+        @Part("brand") brand: RequestBody? = null,
+        @Part("model") model: RequestBody? = null,
         @Part("year") year: RequestBody,
         @Part("odometer_km") odometerKm: RequestBody,
         @Part("tax_status") taxStatus: RequestBody,

@@ -236,7 +236,7 @@ fun MotorcycleShowroomCard(
                         fontWeight = FontWeight.Black
                     )
                     Text(
-                        text = "${item.engineCc}CC",
+                        text = if ((item.engineCc ?: 0) > 0) "${item.engineCc}CC" else "CUSTOM",
                         color = ZincTextSecondary,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold

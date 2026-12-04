@@ -349,7 +349,9 @@ export function CompareWorkspace({
                 </td>
                 {comparedData.map((m) => (
                   <td key={m.id} className="p-4 font-semibold text-slate-800">
-                    Tahun {m.year} • {m.engine_cc} cc ({m.category})
+                    Tahun {m.year}
+                    {m.engine_cc ? ` • ${m.engine_cc} cc` : ''}
+                    {m.category ? ` (${m.category})` : ''}
                   </td>
                 ))}
               </tr>
