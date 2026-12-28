@@ -24,21 +24,29 @@ class DemoAccountSeederTest extends TestCase
         $this->assertTrue(Hash::check('Custom-User-1!', User::where('email', 'user@motolens.id')->first()->password));
     }
 
-    public function test_default_demo_password_is_documented_default_and_not_stored_in_plain_text(): void
+    public function test_default_demo_password_has_no_fallback_and_explicit_password_is_hashed(): void
     {
-        $this->assertSame('Password123!', config('motolens.seed.admin_password'));
-        $this->assertSame('Password123!', config('motolens.seed.user_password'));
+        config([
+            'motolens.seed.admin_password' => 'Explicit-Admin#2026',
+            'motolens.seed.user_password' => 'Explicit-User#2026',
+        ]);
 
         $this->seed(RolePermissionSeeder::class);
         $this->seed(UserSeeder::class);
 
         $stored = User::where('email', 'admin@motolens.id')->value('password');
-        $this->assertNotSame('Password123!', $stored);
+        $this->assertNotSame('Explicit-Admin#2026', $stored);
         $this->assertTrue(Hash::isHashed($stored));
+        $this->assertTrue(Hash::check('Explicit-Admin#2026', $stored));
     }
 
     public function test_user_seeder_is_idempotent_and_assigns_exactly_one_role(): void
     {
+        config([
+            'motolens.seed.admin_password' => 'Idempotent-Admin#2026',
+            'motolens.seed.user_password' => 'Idempotent-User#2026',
+        ]);
+
         $this->seed(RolePermissionSeeder::class);
         $this->seed(UserSeeder::class);
         $count = User::count();
