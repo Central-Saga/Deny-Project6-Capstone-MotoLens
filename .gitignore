@@ -70,8 +70,13 @@ Thumbs.db
 !ML/**
 !backend/storage/app/ml/
 !backend/storage/app/ml/model_metadata.json
+**/__pycache__/
+*.pyc
+*.pyo
 
-# ML Binary Artifacts (Canonical model_damage.onnx is distributed via GitHub Release v1.0.1)
+# ML Binary Artifacts (Canonical model_damage.onnx is distributed via GitHub Release v1.0.1;
+# ml-contract/model.onnx is tracked as the single-source-of-truth ML contract artifact)
 *.onnx
 *.pt
+!ml-contract/model.onnx
 

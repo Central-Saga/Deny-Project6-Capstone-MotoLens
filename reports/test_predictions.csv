@@ -1,0 +1,7 @@
+id,true_class,true_label,predicted_class,predicted_label,raw_predicted_label,confidence,abstained,score_accident,score_dent,score_scratch
+golden_accident_01,0,Accident,0,NO_DAMAGE_OR_ABSTAIN,Accident,0.003110,true,0.003110,0.002075,0.002769
+golden_accident_02,0,Accident,0,NO_DAMAGE_OR_ABSTAIN,Accident,0.000772,true,0.000772,0.000362,0.000387
+golden_dent_01,1,Dent,1,NO_DAMAGE_OR_ABSTAIN,Dent,0.010048,true,0.001393,0.010048,0.001035
+golden_dent_02,1,Dent,1,NO_DAMAGE_OR_ABSTAIN,Dent,0.003479,true,0.001914,0.003479,0.002597
+golden_scratch_01,2,Scratch,2,Scratch,Scratch,0.355670,false,0.000377,0.001719,0.355670
+golden_scratch_02,2,Scratch,2,NO_DAMAGE_OR_ABSTAIN,Scratch,0.016934,true,0.000810,0.002673,0.016934

@@ -1,0 +1,3 @@
+Accident
+Dent
+Scratch

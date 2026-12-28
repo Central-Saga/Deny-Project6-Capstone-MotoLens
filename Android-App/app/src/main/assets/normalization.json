@@ -1,0 +1,17 @@
+{
+  "modality": "image",
+  "input_width": 640,
+  "input_height": 640,
+  "channels": 3,
+  "color_space": "RGB",
+  "layout": "NCHW",
+  "dtype": "float32",
+  "resize_mode": "letterbox",
+  "letterbox_pad_value": 114,
+  "scale": 0.003922,
+  "rescale_divisor": 255.0,
+  "mean": [0.0, 0.0, 0.0],
+  "std": [1.0, 1.0, 1.0],
+  "pixel_range": [0.0, 1.0],
+  "exif_auto_orient": true
+}

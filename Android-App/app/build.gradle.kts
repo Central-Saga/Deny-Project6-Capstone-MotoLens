@@ -46,9 +46,27 @@ android {
         buildConfig = true
     }
 
+    androidResources {
+        noCompress += listOf("tflite", "onnx")
+    }
+
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
+}
+
+val syncMlAssets by tasks.registering(Copy::class) {
+    val contractDir = rootProject.projectDir.parentFile.resolve("ml-contract")
+    val targetAssetsDir = layout.projectDirectory.dir("src/main/assets")
+
+    from(contractDir) {
+        include("model.onnx", "labels.txt", "normalization.json", "model_manifest.json")
+    }
+    into(targetAssetsDir)
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(syncMlAssets)
 }
 
 dependencies {
