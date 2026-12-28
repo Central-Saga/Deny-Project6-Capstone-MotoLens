@@ -82,7 +82,13 @@ echo "22ec0d55bdb32939ae8ca5cd4bb1207ab8576f4775f8c5e32359ceb81ab49edd  backend/
 ### Langkah 3: Nyalakan Container & Seeder Data Demo
 ```bash
 docker compose up -d --build
+# Untuk seeding data referensi saja di production (tanpa membuat akun demo):
 docker compose exec backend php artisan db:seed --force
+
+# Untuk seeding lokal/demo (wajib setel DEMO_ADMIN_PASSWORD & DEMO_USER_PASSWORD di .env;
+# di APP_ENV=production juga wajib opt-in eksplisit MOTOLENS_ALLOW_PRODUCTION_DEMO_SEED=true
+# dengan password kuat minimal 12 karakter):
+docker compose exec -e MOTOLENS_ALLOW_PRODUCTION_DEMO_SEED=true backend php artisan db:seed --force
 ```
 
 ### Akses Layanan & Isolasi Jaringan
@@ -114,7 +120,7 @@ docker compose exec backend php artisan db:seed --force
 | **User (Penjual & Pembeli)** | `user@motolens.id` | `081200000000` (`6281200000000`) | Android CameraX App & Web `/garasi-saya` |
 | **Administrator** | `admin@motolens.id` | `081236009999` (`6281236009999`) | Web Admin Console `/admin` |
 
-*(Kata sandi akun demo mengikuti konfigurasi seeder environment demo di [`backend/config/motolens.php`](backend/config/motolens.php)).*
+*(Kata sandi akun demo **tidak memiliki nilai default** di kode; wajib disetel eksplisit melalui `DEMO_ADMIN_PASSWORD` dan `DEMO_USER_PASSWORD` di `.env`. Pada `APP_ENV=production`, `UserSeeder` diblokir secara default kecuali opt-in eksplisit `MOTOLENS_ALLOW_PRODUCTION_DEMO_SEED=true` diaktifkan dengan password minimal 12 karakter — lihat [`backend/config/motolens.php`](backend/config/motolens.php)).*
 
 ---
 

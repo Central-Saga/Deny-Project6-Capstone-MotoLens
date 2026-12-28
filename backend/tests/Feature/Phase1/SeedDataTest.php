@@ -34,6 +34,10 @@ class SeedDataTest extends TestCase
     {
         parent::setUp();
         Storage::fake('public'); // foto placeholder tidak ditulis ke storage asli
+        config([
+            'motolens.seed.admin_password' => 'SeedData-Admin#2026',
+            'motolens.seed.user_password' => 'SeedData-User#2026',
+        ]);
         $this->seed(DatabaseSeeder::class);
     }
 
