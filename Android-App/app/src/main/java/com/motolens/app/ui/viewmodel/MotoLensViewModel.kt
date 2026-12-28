@@ -3,7 +3,10 @@ package com.motolens.app.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.motolens.app.BuildConfig
 import com.motolens.app.data.model.*
+import com.motolens.app.data.remote.BaseUrlValidationResult
+import com.motolens.app.data.remote.BaseUrlValidator
 import com.motolens.app.data.repository.MotoLensRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,7 +16,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 data class MotoLensUiState(
-    val activeBaseUrl: String = "http://10.0.2.2:8000/api/v1/",
+    val activeBaseUrl: String = BuildConfig.DEFAULT_API_BASE_URL,
     val healthCheckMessage: String? = null,
     val isTestingHealth: Boolean = false,
     val currentUser: UserDto? = null,
@@ -95,20 +98,42 @@ class MotoLensViewModel(
     // =========================================================================
 
     fun saveServerBaseUrl(newUrl: String) {
-        repository.updateBaseUrl(newUrl)
-        val normalized = repository.getActiveBaseUrl()
-        _uiState.update {
-            it.copy(
-                activeBaseUrl = normalized,
-                successMessage = "Base URL diperbarui ke: $normalized"
-            )
+        when (val result = repository.updateBaseUrl(newUrl)) {
+            is BaseUrlValidationResult.Invalid -> {
+                _uiState.update {
+                    it.copy(
+                        errorMessage = result.reason,
+                        healthCheckMessage = result.reason
+                    )
+                }
+            }
+            is BaseUrlValidationResult.Valid -> {
+                val normalized = repository.getActiveBaseUrl()
+                _uiState.update {
+                    it.copy(
+                        activeBaseUrl = normalized,
+                        errorMessage = null,
+                        successMessage = "Base URL diperbarui ke: $normalized"
+                    )
+                }
+                loadReferenceModels()
+                loadCatalog()
+            }
         }
-        loadReferenceModels()
-        loadCatalog()
     }
 
     fun testServerHealth(candidateUrl: String) {
-        val normalized = com.motolens.app.util.Formatters.normalizeBaseUrl(candidateUrl)
+        val validated = BaseUrlValidator.validateAndNormalize(candidateUrl, BuildConfig.DEBUG)
+        if (validated is BaseUrlValidationResult.Invalid) {
+            _uiState.update {
+                it.copy(
+                    isTestingHealth = false,
+                    healthCheckMessage = validated.reason
+                )
+            }
+            return
+        }
+        val normalized = (validated as BaseUrlValidationResult.Valid).normalizedUrl
         _uiState.update {
             it.copy(
                 isTestingHealth = true,

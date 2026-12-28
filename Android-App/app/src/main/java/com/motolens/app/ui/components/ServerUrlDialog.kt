@@ -12,7 +12,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.motolens.app.BuildConfig
 import com.motolens.app.data.local.SessionManager
+import com.motolens.app.data.remote.BaseUrlValidationResult
+import com.motolens.app.data.remote.BaseUrlValidator
 import com.motolens.app.ui.theme.CarbonBlack
 import com.motolens.app.ui.theme.CrimsonRedPrimary
 import com.motolens.app.ui.theme.SemanticGoodDealText
@@ -33,6 +36,7 @@ fun ServerUrlDialog(
     onDismiss: () -> Unit
 ) {
     var inputUrl by remember(currentUrl) { mutableStateOf(currentUrl) }
+    var validationError by remember(currentUrl) { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -55,55 +59,80 @@ fun ServerUrlDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = "Preset Cepat:",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                if (BuildConfig.DEBUG) {
+                    Text(
+                        text = "Preset Cepat (Debug / Emulator):",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = { inputUrl = SessionManager.PRESET_EMULATOR_URL },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = "Emulator (10.0.2.2)",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                inputUrl = SessionManager.PRESET_EMULATOR_URL
+                                validationError = null
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = "Emulator (10.0.2.2)",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
 
-                    OutlinedButton(
-                        onClick = { inputUrl = SessionManager.PRESET_ADB_LOCALHOST_URL },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = "ADB (127.0.0.1)",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        OutlinedButton(
+                            onClick = {
+                                inputUrl = SessionManager.PRESET_ADB_LOCALHOST_URL
+                                validationError = null
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = "ADB (127.0.0.1)",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
 
                 OutlinedTextField(
                     value = inputUrl,
-                    onValueChange = { inputUrl = it },
+                    onValueChange = {
+                        inputUrl = it
+                        validationError = null
+                    },
+                    isError = validationError != null,
                     label = { Text("Base URL (/api/v1/)", fontSize = 12.sp) },
-                    placeholder = { Text("https://xxxx.trycloudflare.com/api/v1/") },
+                    placeholder = { Text("https://api.motolens.id/api/v1/") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                if (!validationError.isNullOrBlank()) {
+                    Text(
+                        text = validationError!!,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CrimsonRedPrimary
+                    )
+                }
+
                 Text(
-                    text = "Tips: Gunakan IP LAN Wi-Fi (misal http://192.168.1.10:8000/api/v1/) atau URL HTTPS Cloudflare Tunnel saat menguji di HP fisik.",
+                    text = if (BuildConfig.DEBUG) {
+                        "Tips: Gunakan URL HTTPS (misal Cloudflare Tunnel) atau loopback emulator/ADB (10.0.2.2 / 127.0.0.1) pada build debug."
+                    } else {
+                        "Keamanan: Build release wajib menggunakan endpoint HTTPS yang valid."
+                    },
                     fontSize = 11.sp,
                     color = ZincTextSecondary
                 )
@@ -130,7 +159,15 @@ fun ServerUrlDialog(
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
-                    onClick = { onTestHealth(inputUrl) },
+                    onClick = {
+                        when (val res = BaseUrlValidator.validateAndNormalize(inputUrl, BuildConfig.DEBUG)) {
+                            is BaseUrlValidationResult.Invalid -> validationError = res.reason
+                            is BaseUrlValidationResult.Valid -> {
+                                validationError = null
+                                onTestHealth(res.normalizedUrl)
+                            }
+                        }
+                    },
                     enabled = !isTestingHealth && inputUrl.isNotBlank(),
                     shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
@@ -146,8 +183,14 @@ fun ServerUrlDialog(
                 }
                 Button(
                     onClick = {
-                        onSaveUrl(inputUrl)
-                        onDismiss()
+                        when (val res = BaseUrlValidator.validateAndNormalize(inputUrl, BuildConfig.DEBUG)) {
+                            is BaseUrlValidationResult.Invalid -> validationError = res.reason
+                            is BaseUrlValidationResult.Valid -> {
+                                validationError = null
+                                onSaveUrl(res.normalizedUrl)
+                                onDismiss()
+                            }
+                        }
                     },
                     enabled = inputUrl.isNotBlank(),
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonRedPrimary),
