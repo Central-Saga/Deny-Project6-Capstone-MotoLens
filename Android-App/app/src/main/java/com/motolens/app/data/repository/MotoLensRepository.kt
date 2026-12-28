@@ -2,8 +2,12 @@ package com.motolens.app.data.repository
 
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import com.motolens.app.BuildConfig
 import com.motolens.app.data.local.SessionManager
 import com.motolens.app.data.model.*
+import com.motolens.app.data.remote.BaseUrlValidationResult
+import com.motolens.app.data.remote.BaseUrlValidator
+import com.motolens.app.data.remote.CleartextHttpNotAllowedException
 import com.motolens.app.data.remote.MotoLensApiService
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
@@ -26,7 +30,7 @@ class MotoLensRepository(
 
     fun getActiveBaseUrl(): String = sessionManager.getBaseUrl()
 
-    fun updateBaseUrl(url: String) = sessionManager.setBaseUrl(url)
+    fun updateBaseUrl(url: String): BaseUrlValidationResult = sessionManager.setBaseUrl(url)
 
     fun getSavedUser(): UserDto? = sessionManager.getSavedUser()
 
@@ -42,7 +46,11 @@ class MotoLensRepository(
     suspend fun checkServerHealthAt(candidateUrl: String): Result<HealthCheckDataDto> =
         withContext(Dispatchers.IO) {
             try {
-                val normalized = Formatters.normalizeBaseUrl(candidateUrl)
+                val validated = BaseUrlValidator.validateAndNormalize(candidateUrl, BuildConfig.DEBUG)
+                if (validated is BaseUrlValidationResult.Invalid) {
+                    return@withContext Result.failure(CleartextHttpNotAllowedException(validated.reason))
+                }
+                val normalized = (validated as BaseUrlValidationResult.Valid).normalizedUrl
                 val probeClient = OkHttpClient.Builder()
                     .connectTimeout(10, TimeUnit.SECONDS)
                     .readTimeout(10, TimeUnit.SECONDS)

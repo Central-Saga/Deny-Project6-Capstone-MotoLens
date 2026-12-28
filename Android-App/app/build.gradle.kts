@@ -19,12 +19,16 @@ android {
         versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "DEFAULT_API_BASE_URL", "\"http://10.0.2.2:8000/api/v1/\"")
+        buildConfigField("String", "DEFAULT_API_BASE_URL", "\"https://api.motolens.id/api/v1/\"")
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "DEFAULT_API_BASE_URL", "\"http://10.0.2.2:8000/api/v1/\"")
+        }
         release {
             isMinifyEnabled = false
+            buildConfigField("String", "DEFAULT_API_BASE_URL", "\"https://api.motolens.id/api/v1/\"")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

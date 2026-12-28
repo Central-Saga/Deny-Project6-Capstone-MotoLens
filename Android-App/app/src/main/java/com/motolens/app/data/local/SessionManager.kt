@@ -7,41 +7,38 @@ import androidx.security.crypto.MasterKey
 import com.google.gson.Gson
 import com.motolens.app.BuildConfig
 import com.motolens.app.data.model.UserDto
-import com.motolens.app.util.Formatters
+import com.motolens.app.data.remote.BaseUrlValidationResult
+import com.motolens.app.data.remote.BaseUrlValidator
 
-class SessionManager(context: Context) {
+class SessionManager internal constructor(
+    private val prefs: SharedPreferences,
+    private val isDebugBuild: Boolean = BuildConfig.DEBUG
+) {
 
     private val gson = Gson()
 
-    private val prefs: SharedPreferences = try {
-        val masterKey = MasterKey.Builder(context)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
-
-        EncryptedSharedPreferences.create(
-            context,
-            PREF_NAME_ENCRYPTED,
-            masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-        )
-    } catch (_: Exception) {
-        // Safe fallback on devices/emulators with hardware Keystore anomalies
-        context.getSharedPreferences(PREF_NAME_FALLBACK, Context.MODE_PRIVATE)
-    }
+    constructor(context: Context) : this(
+        prefs = createSharedPreferences(context),
+        isDebugBuild = BuildConfig.DEBUG
+    )
 
     fun getBaseUrl(): String {
         val saved = prefs.getString(KEY_BASE_URL, null)
-        return if (saved.isNullOrBlank()) {
-            Formatters.normalizeBaseUrl(BuildConfig.DEFAULT_API_BASE_URL)
-        } else {
-            Formatters.normalizeBaseUrl(saved)
+        if (saved.isNullOrBlank()) {
+            return BaseUrlValidator.defaultBaseUrl(isDebugBuild)
+        }
+        return when (val result = BaseUrlValidator.validateAndNormalize(saved, isDebugBuild)) {
+            is BaseUrlValidationResult.Valid -> result.normalizedUrl
+            is BaseUrlValidationResult.Invalid -> BaseUrlValidator.defaultBaseUrl(isDebugBuild)
         }
     }
 
-    fun setBaseUrl(url: String) {
-        val normalized = Formatters.normalizeBaseUrl(url)
-        prefs.edit().putString(KEY_BASE_URL, normalized).apply()
+    fun setBaseUrl(url: String): BaseUrlValidationResult {
+        val result = BaseUrlValidator.validateAndNormalize(url, isDebugBuild)
+        if (result is BaseUrlValidationResult.Valid) {
+            prefs.edit().putString(KEY_BASE_URL, result.normalizedUrl).apply()
+        }
+        return result
     }
 
     fun getAuthToken(): String? {
@@ -80,5 +77,24 @@ class SessionManager(context: Context) {
 
         const val PRESET_EMULATOR_URL = "http://10.0.2.2:8000/api/v1/"
         const val PRESET_ADB_LOCALHOST_URL = "http://127.0.0.1:8000/api/v1/"
+
+        private fun createSharedPreferences(context: Context): SharedPreferences {
+            return try {
+                val masterKey = MasterKey.Builder(context)
+                    .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                    .build()
+
+                EncryptedSharedPreferences.create(
+                    context,
+                    PREF_NAME_ENCRYPTED,
+                    masterKey,
+                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+                )
+            } catch (_: Exception) {
+                // Safe fallback on devices/emulators with hardware Keystore anomalies
+                context.getSharedPreferences(PREF_NAME_FALLBACK, Context.MODE_PRIVATE)
+            }
+        }
     }
 }
