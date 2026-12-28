@@ -1,0 +1,32 @@
+project: MotoLens
+standard: Android-ML-v1.2
+contract_dir: ml-contract
+reports_dir: reports
+model_format: onnx
+task: object_detection_and_damage_classification
+modality: image
+
+thresholds:
+  mAP50: 0.70
+  mAP50_95: 0.50
+  precision: 0.70
+  recall: 0.70
+  f1_score: 0.70
+  min_baseline_delta_mAP50: 0.05
+
+abstain_profile:
+  abstain_threshold: 0.35
+  abstain_label: "NO_DAMAGE_OR_ABSTAIN"
+  min_coverage: 0.50
+  max_abstain_rate: 0.50
+  max_selective_risk: 0.25
+
+golden_profile:
+  version: "1.0.0"
+  atol: 0.0001
+  rtol: 0.0001
+  baseline_backend: "onnxruntime_cpu"
+  require_all_classes: true
+  require_min_one_correct_per_class: true
+  require_non_constant_output: true
+  require_deterministic_runs: 2
