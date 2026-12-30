@@ -1,4 +1,4 @@
-package com.motolens.app.util
+package com.motolens.app.core
 
 import android.util.Log
 import com.motolens.app.BuildConfig

@@ -1,5 +1,11 @@
 package com.motolens.app.ml
 
+import com.motolens.app.core.ErrorSanitizer
+import com.motolens.app.domain.model.DamagePrediction
+import com.motolens.app.domain.model.ImageHeaderInfo
+import com.motolens.app.domain.model.ImageValidationResult
+import com.motolens.app.domain.model.InspectionPipelineState
+import com.motolens.app.domain.repository.DamageInferenceEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -21,35 +27,6 @@ import kotlin.math.roundToInt
  * Pure-Kotlin ML contract preprocessing, validation, postprocessing, and concurrency pipeline
  * aligned 1:1 with `ml-contract/model_manifest.json`, `labels.txt`, and `normalization.json`.
  */
-data class ImageHeaderInfo(
-    val width: Int,
-    val height: Int,
-    val sizeBytes: Long,
-    val magicBytes: ByteArray
-) {
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (other !is ImageHeaderInfo) return false
-        return width == other.width &&
-            height == other.height &&
-            sizeBytes == other.sizeBytes &&
-            magicBytes.contentEquals(other.magicBytes)
-    }
-
-    override fun hashCode(): Int {
-        var result = width
-        result = 31 * result + height
-        result = 31 * result + sizeBytes.hashCode()
-        result = 31 * result + magicBytes.contentHashCode()
-        return result
-    }
-}
-
-sealed class ImageValidationResult {
-    data class Valid(val format: String, val clampedWidth: Int, val clampedHeight: Int) : ImageValidationResult()
-    data class Rejected(val code: String, val userMessage: String) : ImageValidationResult()
-}
-
 object ImageInputValidator {
     const val MIN_DIMENSION_PX = 32
     const val MAX_DIMENSION_PX = 4096
@@ -172,16 +149,6 @@ object ImagePreprocessor {
     }
 }
 
-data class DamagePrediction(
-    val requestId: String,
-    val classIndex: Int?,
-    val label: String,
-    val confidence: Float,
-    val abstained: Boolean,
-    val scores: List<Float>,
-    val modelVersion: String
-)
-
 object DamagePostprocessor {
     val CANONICAL_LABELS = listOf("Accident", "Dent", "Scratch")
     const val ABSTAIN_LABEL = "NO_DAMAGE_OR_ABSTAIN"
@@ -230,19 +197,6 @@ object DamagePostprocessor {
     fun safeLabelForIndex(index: Int, labels: List<String> = CANONICAL_LABELS): String {
         return labels.getOrElse(index) { ABSTAIN_LABEL }
     }
-}
-
-interface DamageInferenceEngine : AutoCloseable {
-    val isClosed: Boolean
-    suspend fun predict(requestId: String, header: ImageHeaderInfo): DamagePrediction
-}
-
-sealed class InspectionPipelineState {
-    data object Idle : InspectionPipelineState()
-    data class Loading(val requestId: String) : InspectionPipelineState()
-    data class Result(val prediction: DamagePrediction) : InspectionPipelineState()
-    data class Error(val requestId: String, val code: String, val message: String, val retriesExhausted: Boolean = false) :
-        InspectionPipelineState()
 }
 
 /**
@@ -339,7 +293,7 @@ class InspectionPipelineController(
                     _state.value = InspectionPipelineState.Error(
                         requestId = requestId,
                         code = "IO_OR_RUNTIME_ERROR",
-                        message = com.motolens.app.util.ErrorSanitizer.toUserMessage(e)
+                        message = ErrorSanitizer.toUserMessage(e)
                     )
                 }
             } catch (e: Throwable) {
@@ -347,7 +301,7 @@ class InspectionPipelineController(
                     _state.value = InspectionPipelineState.Error(
                         requestId = requestId,
                         code = "INFERENCE_FAILED",
-                        message = com.motolens.app.util.ErrorSanitizer.toUserMessage(e)
+                        message = ErrorSanitizer.toUserMessage(e)
                     )
                 }
             } finally {

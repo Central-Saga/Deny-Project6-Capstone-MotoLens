@@ -22,12 +22,12 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.motolens.app.data.model.DetectionItemDto
+import com.motolens.app.core.BoundingBoxScaler
+import com.motolens.app.domain.model.DetectionItem
 import com.motolens.app.ui.theme.BboxAccidentRed
 import com.motolens.app.ui.theme.BboxDentOrange
 import com.motolens.app.ui.theme.BboxScratchAmber
 import com.motolens.app.ui.theme.CarbonBlack
-import com.motolens.app.util.BoundingBoxScaler
 
 /**
  * Renders the inspection photo with a proportional Jetpack Compose Canvas overlay
@@ -38,7 +38,7 @@ fun BoundingBoxPhotoCanvas(
     imageModel: Any?,
     imageWidth: Int?,
     imageHeight: Int?,
-    detections: List<DetectionItemDto>,
+    detections: List<DetectionItem>,
     modifier: Modifier = Modifier,
     showBoxes: Boolean = true
 ) {

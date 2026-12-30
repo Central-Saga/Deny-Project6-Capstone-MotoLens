@@ -2,8 +2,8 @@ package com.motolens.app.data.model
 
 import com.google.gson.JsonElement
 import com.google.gson.annotations.SerializedName
-import com.motolens.app.util.BoundingBoxScaler
-import com.motolens.app.util.NormalizedBbox
+import com.motolens.app.core.BoundingBoxScaler
+import com.motolens.app.core.NormalizedBbox
 
 /**
  * Standard API Envelope from Laravel `/api/v1` (PRD Bab 6.1)

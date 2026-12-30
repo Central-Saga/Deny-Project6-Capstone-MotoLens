@@ -4,74 +4,37 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.motolens.app.BuildConfig
-import com.motolens.app.data.model.*
-import com.motolens.app.data.remote.BaseUrlValidationResult
-import com.motolens.app.data.remote.BaseUrlValidator
-import com.motolens.app.data.repository.MotoLensRepository
+import com.motolens.app.core.BaseUrlValidationResult
+import com.motolens.app.core.BaseUrlValidator
+import com.motolens.app.domain.model.MotorcycleInspection
+import com.motolens.app.domain.repository.MotoLensGateway
+import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
+import javax.inject.Inject
 
-data class MotoLensUiState(
-    val activeBaseUrl: String = BuildConfig.DEFAULT_API_BASE_URL,
-    val healthCheckMessage: String? = null,
-    val isTestingHealth: Boolean = false,
-    val currentUser: UserDto? = null,
-    val isAuthenticated: Boolean = false,
-    val isLoading: Boolean = false,
-    val errorMessage: String? = null,
-    val successMessage: String? = null,
-
-    // Catalog & Filters
-    val catalogItems: List<MotorcycleListItemDto> = emptyList(),
-    val motorcycleModels: List<MotorcycleModelRefDto> = emptyList(),
-    val isLoadingModels: Boolean = false,
-    val modelsErrorMessage: String? = null,
-    val searchQuery: String = "",
-    val selectedBrand: String = "",
-    val selectedPriceLabel: String = "",
-    val selectedConditionGrade: String = "",
-
-    // Selected Motorcycle Detail
-    val selectedDetailId: Int? = null,
-    val selectedDetail: MotorcycleDetailDto? = null,
-
-    // CameraX Live Capture & AI Inspection State
-    val capturedPhotoFile: File? = null,
-    val capturedLatitude: Double? = null,
-    val capturedLongitude: Double? = null,
-    val capturedAccuracyM: Float? = null,
-    val inspectedModelId: Int? = null,
-    val inspectedBrand: String = "",
-    val inspectedModelName: String = "",
-    val inspectedYear: Int = 2023,
-    val latestInspection: MotorcycleInspectionDto? = null,
-    val isInspecting: Boolean = false,
-    val isPublishing: Boolean = false,
-
-    // Garage, Inquiries & Notifications
-    val myMotorcycles: List<MotorcycleListItemDto> = emptyList(),
-    val sellerInquiries: List<InquiryItemDto> = emptyList(),
-    val buyerInquiries: List<InquiryItemDto> = emptyList(),
-    val notifications: List<NotificationItemDto> = emptyList(),
-    val unreadNotificationCount: Int = 0
-)
-
-class MotoLensViewModel(
-    private val repository: MotoLensRepository
+@HiltViewModel
+class MotoLensViewModel @Inject constructor(
+    private val repository: MotoLensGateway
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(
-        MotoLensUiState(
-            activeBaseUrl = repository.getActiveBaseUrl(),
-            currentUser = repository.getSavedUser(),
-            isAuthenticated = repository.isLoggedIn()
+    private val _uiState = MutableStateFlow<MotoLensUiState>(
+        MotoLensUiState.Ready(
+            MotoLensAppData(
+                activeBaseUrl = repository.getActiveBaseUrl(),
+                currentUser = repository.getSavedUser(),
+                isAuthenticated = repository.isLoggedIn()
+            )
         )
     )
     val uiState: StateFlow<MotoLensUiState> = _uiState.asStateFlow()
+
+    private val _draftsState = MutableStateFlow<ScreenDraftsUiState>(ScreenDraftsUiState.Active())
+    val draftsState: StateFlow<ScreenDraftsUiState> = _draftsState.asStateFlow()
 
     init {
         loadReferenceModels()
@@ -81,16 +44,51 @@ class MotoLensViewModel(
         }
     }
 
+    fun updateDrafts(transform: (ScreenDrafts) -> ScreenDrafts) {
+        _draftsState.update { current ->
+            val currentDrafts = when (current) {
+                is ScreenDraftsUiState.Active -> current.drafts
+            }
+            ScreenDraftsUiState.Active(transform(currentDrafts))
+        }
+    }
+
+    private fun updateAppData(
+        loading: Boolean? = null,
+        errorMessageOverride: String? = null,
+        clearError: Boolean = false,
+        transform: (MotoLensAppData) -> MotoLensAppData
+    ) {
+        _uiState.update { current ->
+            val updated = transform(current.data).let { next ->
+                val resolvedError = when {
+                    errorMessageOverride != null -> errorMessageOverride
+                    clearError -> null
+                    else -> next.errorMessage
+                }
+                next.copy(
+                    isLoading = loading ?: next.isLoading,
+                    errorMessage = resolvedError
+                )
+            }
+            when {
+                updated.isLoading -> MotoLensUiState.Loading(updated)
+                !updated.errorMessage.isNullOrBlank() -> MotoLensUiState.Error(updated.errorMessage, updated)
+                else -> MotoLensUiState.Ready(updated)
+            }
+        }
+    }
+
     fun clearBannerMessages() {
-        _uiState.update { it.copy(errorMessage = null, successMessage = null) }
+        updateAppData(clearError = true) { it.copy(successMessage = null) }
     }
 
     fun showErrorMessage(message: String) {
-        _uiState.update { it.copy(errorMessage = message, successMessage = null) }
+        updateAppData(errorMessageOverride = message) { it.copy(successMessage = null) }
     }
 
     fun clearHealthCheckMessage() {
-        _uiState.update { it.copy(healthCheckMessage = null, isTestingHealth = false) }
+        updateAppData { it.copy(healthCheckMessage = null, isTestingHealth = false) }
     }
 
     // =========================================================================
@@ -100,19 +98,15 @@ class MotoLensViewModel(
     fun saveServerBaseUrl(newUrl: String) {
         when (val result = repository.updateBaseUrl(newUrl)) {
             is BaseUrlValidationResult.Invalid -> {
-                _uiState.update {
-                    it.copy(
-                        errorMessage = result.reason,
-                        healthCheckMessage = result.reason
-                    )
+                updateAppData(errorMessageOverride = result.reason) {
+                    it.copy(healthCheckMessage = result.reason)
                 }
             }
             is BaseUrlValidationResult.Valid -> {
                 val normalized = repository.getActiveBaseUrl()
-                _uiState.update {
+                updateAppData(clearError = true) {
                     it.copy(
                         activeBaseUrl = normalized,
-                        errorMessage = null,
                         successMessage = "Base URL diperbarui ke: $normalized"
                     )
                 }
@@ -125,7 +119,7 @@ class MotoLensViewModel(
     fun testServerHealth(candidateUrl: String) {
         val validated = BaseUrlValidator.validateAndNormalize(candidateUrl, BuildConfig.DEBUG)
         if (validated is BaseUrlValidationResult.Invalid) {
-            _uiState.update {
+            updateAppData {
                 it.copy(
                     isTestingHealth = false,
                     healthCheckMessage = validated.reason
@@ -134,7 +128,7 @@ class MotoLensViewModel(
             return
         }
         val normalized = (validated as BaseUrlValidationResult.Valid).normalizedUrl
-        _uiState.update {
+        updateAppData {
             it.copy(
                 isTestingHealth = true,
                 healthCheckMessage = "Memeriksa koneksi ke $normalized..."
@@ -143,7 +137,7 @@ class MotoLensViewModel(
         viewModelScope.launch {
             repository.checkServerHealthAt(candidateUrl)
                 .onSuccess { health ->
-                    _uiState.update {
+                    updateAppData {
                         it.copy(
                             isTestingHealth = false,
                             healthCheckMessage = "Server Online & Healthy (${health.status} • ${health.version ?: "v1.0.0"}). Klik Simpan URL untuk menerapkan."
@@ -151,7 +145,7 @@ class MotoLensViewModel(
                     }
                 }
                 .onFailure { err ->
-                    _uiState.update {
+                    updateAppData {
                         it.copy(
                             isTestingHealth = false,
                             healthCheckMessage = "Gagal terhubung: ${err.message}"
@@ -162,21 +156,20 @@ class MotoLensViewModel(
     }
 
     // =========================================================================
-    // 2. AUTHENTICATION (LOGIN, REGISTER, DEMO ACCOUNTS, LOGOUT)
+    // 2. AUTHENTICATION (LOGIN, REGISTER, LOGOUT)
     // =========================================================================
 
     fun login(email: String, password: String, onSuccess: () -> Unit = {}) {
         if (email.isBlank() || password.isBlank()) {
-            _uiState.update { it.copy(errorMessage = "Email dan password wajib diisi.") }
+            updateAppData(errorMessageOverride = "Email dan password wajib diisi.") { it }
             return
         }
-        _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+        updateAppData(loading = true, clearError = true) { it }
         viewModelScope.launch {
             repository.login(email, password)
                 .onSuccess { user ->
-                    _uiState.update {
+                    updateAppData(loading = false, clearError = true) {
                         it.copy(
-                            isLoading = false,
                             currentUser = user,
                             isAuthenticated = true,
                             successMessage = "Selamat datang kembali, ${user.name}!"
@@ -189,9 +182,7 @@ class MotoLensViewModel(
                     onSuccess()
                 }
                 .onFailure { err ->
-                    _uiState.update {
-                        it.copy(isLoading = false, errorMessage = err.message)
-                    }
+                    updateAppData(loading = false, errorMessageOverride = err.message) { it }
                 }
         }
     }
@@ -205,18 +196,17 @@ class MotoLensViewModel(
     ) {
         val hasMissingFields = name.isBlank() || email.isBlank() || phoneWhatsapp.isBlank()
         if (hasMissingFields || password.length < 8) {
-            _uiState.update {
-                it.copy(errorMessage = "Lengkapi seluruh data registrasi (password minimal 8 karakter).")
-            }
+            updateAppData(
+                errorMessageOverride = "Lengkapi seluruh data registrasi (password minimal 8 karakter)."
+            ) { it }
             return
         }
-        _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+        updateAppData(loading = true, clearError = true) { it }
         viewModelScope.launch {
             repository.register(name, email, password, phoneWhatsapp)
                 .onSuccess { user ->
-                    _uiState.update {
+                    updateAppData(loading = false, clearError = true) {
                         it.copy(
-                            isLoading = false,
                             currentUser = user,
                             isAuthenticated = true,
                             successMessage = "Akun ${user.name} berhasil dibuat!"
@@ -229,9 +219,7 @@ class MotoLensViewModel(
                     onSuccess()
                 }
                 .onFailure { err ->
-                    _uiState.update {
-                        it.copy(isLoading = false, errorMessage = err.message)
-                    }
+                    updateAppData(loading = false, errorMessageOverride = err.message) { it }
                 }
         }
     }
@@ -239,7 +227,7 @@ class MotoLensViewModel(
     fun logout() {
         viewModelScope.launch {
             repository.logout()
-            _uiState.update {
+            updateAppData(clearError = true) {
                 it.copy(
                     currentUser = null,
                     isAuthenticated = false,
@@ -259,11 +247,11 @@ class MotoLensViewModel(
     // =========================================================================
 
     fun loadReferenceModels() {
-        _uiState.update { it.copy(isLoadingModels = true, modelsErrorMessage = null) }
+        updateAppData { it.copy(isLoadingModels = true, modelsErrorMessage = null) }
         viewModelScope.launch {
             repository.getMotorcycleModels()
                 .onSuccess { models ->
-                    _uiState.update {
+                    updateAppData {
                         it.copy(
                             isLoadingModels = false,
                             motorcycleModels = models,
@@ -276,7 +264,7 @@ class MotoLensViewModel(
                     }
                 }
                 .onFailure { err ->
-                    _uiState.update {
+                    updateAppData {
                         it.copy(
                             isLoadingModels = false,
                             modelsErrorMessage = err.message
@@ -293,7 +281,7 @@ class MotoLensViewModel(
         priceLabel: String = _uiState.value.selectedPriceLabel,
         conditionGrade: String = _uiState.value.selectedConditionGrade
     ) {
-        _uiState.update {
+        updateAppData {
             it.copy(
                 searchQuery = search,
                 selectedBrand = brand,
@@ -306,7 +294,7 @@ class MotoLensViewModel(
 
     fun loadCatalog() {
         val state = _uiState.value
-        _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+        updateAppData(loading = true, clearError = true) { it }
         viewModelScope.launch {
             repository.getCatalog(
                 search = state.searchQuery,
@@ -314,29 +302,27 @@ class MotoLensViewModel(
                 priceLabel = state.selectedPriceLabel,
                 conditionGrade = state.selectedConditionGrade
             ).onSuccess { list ->
-                _uiState.update { it.copy(isLoading = false, catalogItems = list) }
+                updateAppData(loading = false) { it.copy(catalogItems = list) }
             }.onFailure { err ->
-                _uiState.update { it.copy(isLoading = false, errorMessage = err.message) }
+                updateAppData(loading = false, errorMessageOverride = err.message) { it }
             }
         }
     }
 
     fun loadMotorcycleDetail(id: Int) {
-        _uiState.update {
+        updateAppData(loading = true, clearError = true) {
             it.copy(
-                isLoading = true,
                 selectedDetailId = id,
-                selectedDetail = null,
-                errorMessage = null
+                selectedDetail = null
             )
         }
         viewModelScope.launch {
             repository.getMotorcycleDetail(id)
                 .onSuccess { detail ->
-                    _uiState.update { it.copy(isLoading = false, selectedDetail = detail) }
+                    updateAppData(loading = false) { it.copy(selectedDetail = detail) }
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(isLoading = false, errorMessage = err.message) }
+                    updateAppData(loading = false, errorMessageOverride = err.message) { it }
                 }
         }
     }
@@ -348,14 +334,14 @@ class MotoLensViewModel(
 
     fun toggleFavorite(motorcycleId: Int) {
         viewModelScope.launch {
-            repository.toggleFavorite(motorcycleId).onSuccess { favRes ->
-                _uiState.update { state ->
+            repository.toggleFavorite(motorcycleId).onSuccess { isFavorited ->
+                updateAppData { state ->
                     val updatedDetail = state.selectedDetail?.let {
-                        if (it.id == motorcycleId) it.copy(isFavorited = favRes.isFavorited) else it
+                        if (it.id == motorcycleId) it.copy(isFavorited = isFavorited) else it
                     }
                     state.copy(
                         selectedDetail = updatedDetail,
-                        successMessage = if (favRes.isFavorited) "Disimpan ke Favorit" else "Dihapus dari Favorit"
+                        successMessage = if (isFavorited) "Disimpan ke Favorit" else "Dihapus dari Favorit"
                     )
                 }
             }
@@ -372,13 +358,12 @@ class MotoLensViewModel(
         longitude: Double? = null,
         accuracyM: Float? = null
     ) {
-        _uiState.update {
+        updateAppData(clearError = true) {
             it.copy(
                 capturedPhotoFile = photoFile,
                 capturedLatitude = latitude,
                 capturedLongitude = longitude,
-                capturedAccuracyM = accuracyM,
-                errorMessage = null
+                capturedAccuracyM = accuracyM
             )
         }
     }
@@ -391,29 +376,28 @@ class MotoLensViewModel(
         odometerKm: Int,
         taxStatus: String,
         sellerPrice: Long?,
-        onSuccess: (MotorcycleInspectionDto) -> Unit
+        onSuccess: (MotorcycleInspection) -> Unit
     ) {
         val photoFile = _uiState.value.capturedPhotoFile
         if (photoFile == null || !photoFile.exists()) {
-            _uiState.update {
-                it.copy(errorMessage = "Foto kamera belum tersedia. Silakan ambil foto melalui CameraX.")
-            }
+            updateAppData(
+                errorMessageOverride = "Foto kamera belum tersedia. Silakan ambil foto melalui CameraX."
+            ) { it }
             return
         }
 
         val cleanBrand = brand.trim()
         val cleanModel = modelName.trim()
         if (motorcycleModelId == null && (cleanBrand.isEmpty() || cleanModel.isEmpty())) {
-            _uiState.update {
-                it.copy(errorMessage = "Merek dan tipe/model motor wajib diisi atau dipilih dari daftar.")
-            }
+            updateAppData(
+                errorMessageOverride = "Merek dan tipe/model motor wajib diisi atau dipilih dari daftar."
+            ) { it }
             return
         }
 
-        _uiState.update {
+        updateAppData(clearError = true) {
             it.copy(
                 isInspecting = true,
-                errorMessage = null,
                 inspectedModelId = motorcycleModelId,
                 inspectedBrand = cleanBrand,
                 inspectedModelName = cleanModel,
@@ -434,7 +418,7 @@ class MotoLensViewModel(
                 longitude = _uiState.value.capturedLongitude,
                 locationAccuracyM = _uiState.value.capturedAccuracyM
             ).onSuccess { inspection ->
-                _uiState.update {
+                updateAppData(clearError = true) {
                     it.copy(
                         isInspecting = false,
                         latestInspection = inspection,
@@ -446,8 +430,8 @@ class MotoLensViewModel(
                 }
                 onSuccess(inspection)
             }.onFailure { err ->
-                _uiState.update {
-                    it.copy(isInspecting = false, errorMessage = err.message)
+                updateAppData(errorMessageOverride = err.message) {
+                    it.copy(isInspecting = false)
                 }
             }
         }
@@ -459,18 +443,18 @@ class MotoLensViewModel(
         comment: String
     ) {
         if (comment.isBlank()) {
-            _uiState.update { it.copy(errorMessage = "Komentar feedback wajib diisi.") }
+            updateAppData(errorMessageOverride = "Komentar feedback wajib diisi.") { it }
             return
         }
         viewModelScope.launch {
             repository.submitInspectionFeedback(inspectionId, feedbackType, comment)
                 .onSuccess {
-                    _uiState.update {
+                    updateAppData(clearError = true) {
                         it.copy(successMessage = "Feedback deteksi AI berhasil dikirim ke tim reviewer.")
                     }
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(errorMessage = err.message) }
+                    updateAppData(errorMessageOverride = err.message) { it }
                 }
         }
     }
@@ -489,19 +473,19 @@ class MotoLensViewModel(
         val cleanBrand = brand.trim()
         val cleanModel = modelName.trim()
         if (motorcycleModelId == null && (cleanBrand.isEmpty() || cleanModel.isEmpty())) {
-            _uiState.update {
-                it.copy(errorMessage = "Merek dan tipe/model motor wajib diisi sebelum menerbitkan iklan.")
-            }
+            updateAppData(
+                errorMessageOverride = "Merek dan tipe/model motor wajib diisi sebelum menerbitkan iklan."
+            ) { it }
             return
         }
         if (title.isBlank() || sellerPrice < 500_000L || locationAddress.isBlank()) {
-            _uiState.update {
-                it.copy(errorMessage = "Judul, harga jual (>= Rp 500.000), dan lokasi di Bali wajib diisi.")
-            }
+            updateAppData(
+                errorMessageOverride = "Judul, harga jual (>= Rp 500.000), dan lokasi di Bali wajib diisi."
+            ) { it }
             return
         }
 
-        _uiState.update { it.copy(isPublishing = true, errorMessage = null) }
+        updateAppData(clearError = true) { it.copy(isPublishing = true) }
         viewModelScope.launch {
             repository.publishMotorcycle(
                 inspectionId = inspectionId,
@@ -515,7 +499,7 @@ class MotoLensViewModel(
                 latitude = _uiState.value.capturedLatitude,
                 longitude = _uiState.value.capturedLongitude
             ).onSuccess {
-                _uiState.update {
+                updateAppData(clearError = true) {
                     it.copy(
                         isPublishing = false,
                         capturedPhotoFile = null,
@@ -534,8 +518,8 @@ class MotoLensViewModel(
                 loadCatalog()
                 onPublished()
             }.onFailure { err ->
-                _uiState.update {
-                    it.copy(isPublishing = false, errorMessage = err.message)
+                updateAppData(errorMessageOverride = err.message) {
+                    it.copy(isPublishing = false)
                 }
             }
         }
@@ -549,16 +533,16 @@ class MotoLensViewModel(
         if (!repository.isLoggedIn()) return
         viewModelScope.launch {
             repository.getMyMotorcycles().onSuccess { list ->
-                _uiState.update { it.copy(myMotorcycles = list) }
+                updateAppData { it.copy(myMotorcycles = list) }
             }
             repository.getInquiries("seller").onSuccess { list ->
-                _uiState.update { it.copy(sellerInquiries = list) }
+                updateAppData { it.copy(sellerInquiries = list) }
             }
             repository.getInquiries("buyer").onSuccess { list ->
-                _uiState.update { it.copy(buyerInquiries = list) }
+                updateAppData { it.copy(buyerInquiries = list) }
             }
             repository.getNotifications().onSuccess { (items, unread) ->
-                _uiState.update {
+                updateAppData {
                     it.copy(notifications = items, unreadNotificationCount = unread)
                 }
             }
@@ -569,12 +553,14 @@ class MotoLensViewModel(
         viewModelScope.launch {
             repository.updateMotorcycle(id, sellerPrice, status)
                 .onSuccess {
-                    _uiState.update { it.copy(successMessage = "Harga & status motor berhasil diperbarui.") }
+                    updateAppData(clearError = true) {
+                        it.copy(successMessage = "Harga & status motor berhasil diperbarui.")
+                    }
                     refreshGarageAndActivity()
                     loadCatalog()
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(errorMessage = err.message) }
+                    updateAppData(errorMessageOverride = err.message) { it }
                 }
         }
     }
@@ -583,12 +569,14 @@ class MotoLensViewModel(
         viewModelScope.launch {
             repository.deleteMotorcycle(id)
                 .onSuccess {
-                    _uiState.update { it.copy(successMessage = "Listing motor berhasil diarsipkan.") }
+                    updateAppData(clearError = true) {
+                        it.copy(successMessage = "Listing motor berhasil diarsipkan.")
+                    }
                     refreshGarageAndActivity()
                     loadCatalog()
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(errorMessage = err.message) }
+                    updateAppData(errorMessageOverride = err.message) { it }
                 }
         }
     }
@@ -600,19 +588,19 @@ class MotoLensViewModel(
         notes: String?
     ) {
         if (appointmentDate.isBlank()) {
-            _uiState.update { it.copy(errorMessage = "Tanggal dan jam survei wajib diisi.") }
+            updateAppData(errorMessageOverride = "Tanggal dan jam survei wajib diisi.") { it }
             return
         }
         viewModelScope.launch {
             repository.createInquiry(motorcycleId, appointmentDate, offeredPrice, notes)
                 .onSuccess {
-                    _uiState.update {
+                    updateAppData(clearError = true) {
                         it.copy(successMessage = "Jadwal survei berhasil diajukan ke penjual!")
                     }
                     refreshGarageAndActivity()
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(errorMessage = err.message) }
+                    updateAppData(errorMessageOverride = err.message) { it }
                 }
         }
     }
@@ -621,13 +609,13 @@ class MotoLensViewModel(
         viewModelScope.launch {
             repository.updateInquiryStatus(inquiryId, status)
                 .onSuccess {
-                    _uiState.update {
+                    updateAppData(clearError = true) {
                         it.copy(successMessage = "Status survei diperbarui menjadi '$status'.")
                     }
                     refreshGarageAndActivity()
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(errorMessage = err.message) }
+                    updateAppData(errorMessageOverride = err.message) { it }
                 }
         }
     }
@@ -636,11 +624,13 @@ class MotoLensViewModel(
         viewModelScope.launch {
             repository.cancelInquiry(inquiryId)
                 .onSuccess {
-                    _uiState.update { it.copy(successMessage = "Pengajuan survei dibatalkan.") }
+                    updateAppData(clearError = true) {
+                        it.copy(successMessage = "Pengajuan survei dibatalkan.")
+                    }
                     refreshGarageAndActivity()
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(errorMessage = err.message) }
+                    updateAppData(errorMessageOverride = err.message) { it }
                 }
         }
     }
@@ -653,7 +643,7 @@ class MotoLensViewModel(
         }
     }
 
-    class Factory(private val repository: MotoLensRepository) : ViewModelProvider.Factory {
+    class Factory(private val repository: MotoLensGateway) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             return MotoLensViewModel(repository) as T

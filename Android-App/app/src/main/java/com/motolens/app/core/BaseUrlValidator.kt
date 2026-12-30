@@ -1,4 +1,4 @@
-package com.motolens.app.data.remote
+package com.motolens.app.core
 
 import com.motolens.app.BuildConfig
 import okhttp3.HttpUrl
@@ -31,6 +31,8 @@ object BaseUrlValidator {
 
     const val RELEASE_DEFAULT_BASE_URL = "https://api.motolens.id/api/v1/"
     const val DEBUG_DEFAULT_BASE_URL = "http://10.0.2.2:8000/api/v1/"
+    const val PRESET_EMULATOR_URL = "http://10.0.2.2:8000/api/v1/"
+    const val PRESET_ADB_LOCALHOST_URL = "http://127.0.0.1:8000/api/v1/"
 
     private val DEBUG_LOOPBACK_HOSTS = setOf(
         "10.0.2.2",

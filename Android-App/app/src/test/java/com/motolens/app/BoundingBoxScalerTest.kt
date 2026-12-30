@@ -1,8 +1,8 @@
 package com.motolens.app
 
 import com.google.gson.JsonParser
-import com.motolens.app.util.BoundingBoxScaler
-import com.motolens.app.util.NormalizedBbox
+import com.motolens.app.core.BoundingBoxScaler
+import com.motolens.app.core.NormalizedBbox
 import org.junit.Assert.*
 import org.junit.Test
 

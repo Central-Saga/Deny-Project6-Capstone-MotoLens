@@ -1,12 +1,12 @@
-package com.motolens.app.util
+package com.motolens.app.domain.util
 
-import com.motolens.app.data.model.MotorcycleModelRefDto
+import com.motolens.app.domain.model.MotorcycleModelRef
 
 data class ResolvedVehicleSelection(
     val motorcycleModelId: Int?,
     val brand: String,
     val modelName: String,
-    val matchedModel: MotorcycleModelRefDto?,
+    val matchedModel: MotorcycleModelRef?,
     val isCustom: Boolean
 )
 
@@ -20,7 +20,7 @@ data class ResolvedVehicleSelection(
  */
 object MotorcycleModelMatcher {
 
-    fun distinctBrands(models: List<MotorcycleModelRefDto>): List<String> {
+    fun distinctBrands(models: List<MotorcycleModelRef>): List<String> {
         return models
             .map { it.brand.trim() }
             .filter { it.isNotEmpty() }
@@ -35,7 +35,7 @@ object MotorcycleModelMatcher {
      * - Lakukan substring filtering hanya saat user sedang mengetik kata kunci parsial baru.
      */
     fun suggestBrands(
-        models: List<MotorcycleModelRefDto>,
+        models: List<MotorcycleModelRef>,
         query: String,
         isFiltering: Boolean = true
     ): List<String> {
@@ -47,7 +47,7 @@ object MotorcycleModelMatcher {
         return brands.filter { it.contains(q, ignoreCase = true) }
     }
 
-    fun filterBrands(models: List<MotorcycleModelRefDto>, query: String): List<String> {
+    fun filterBrands(models: List<MotorcycleModelRef>, query: String): List<String> {
         return suggestBrands(models = models, query = query, isFiltering = true)
     }
 
@@ -60,11 +60,11 @@ object MotorcycleModelMatcher {
      *   model milik merek terpilih -> tampilkan SEMUA model milik merek terpilih agar pilihan lain tetap terlihat.
      */
     fun suggestModelsForBrand(
-        models: List<MotorcycleModelRefDto>,
+        models: List<MotorcycleModelRef>,
         brandInput: String,
         modelQuery: String,
         isFiltering: Boolean = true
-    ): List<MotorcycleModelRefDto> {
+    ): List<MotorcycleModelRef> {
         val cleanBrand = brandInput.trim()
         val cleanQuery = modelQuery.trim()
 
@@ -94,10 +94,10 @@ object MotorcycleModelMatcher {
     }
 
     fun filterModelsForBrand(
-        models: List<MotorcycleModelRefDto>,
+        models: List<MotorcycleModelRef>,
         brandInput: String,
         modelQuery: String
-    ): List<MotorcycleModelRefDto> {
+    ): List<MotorcycleModelRef> {
         return suggestModelsForBrand(
             models = models,
             brandInput = brandInput,
@@ -107,7 +107,7 @@ object MotorcycleModelMatcher {
     }
 
     fun resolveSelection(
-        models: List<MotorcycleModelRefDto>,
+        models: List<MotorcycleModelRef>,
         brandInput: String,
         modelInput: String
     ): ResolvedVehicleSelection {

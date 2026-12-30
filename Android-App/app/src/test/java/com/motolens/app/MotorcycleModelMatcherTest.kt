@@ -1,31 +1,31 @@
 package com.motolens.app
 
-import com.motolens.app.data.model.MotorcycleModelRefDto
-import com.motolens.app.util.MotorcycleModelMatcher
+import com.motolens.app.domain.model.MotorcycleModelRef
+import com.motolens.app.domain.util.MotorcycleModelMatcher
 import org.junit.Assert.*
 import org.junit.Test
 
 class MotorcycleModelMatcherTest {
 
     private val fullReferenceModels = listOf(
-        MotorcycleModelRefDto(id = 7, brand = "Honda", modelName = "ADV 160", engineCc = 160, standardPrice = 36_500_000L),
-        MotorcycleModelRefDto(id = 1, brand = "Honda", modelName = "Beat", engineCc = 110, standardPrice = 18_500_000L),
-        MotorcycleModelRefDto(id = 10, brand = "Honda", modelName = "CB150R Streetfire", engineCc = 150, standardPrice = 31_500_000L),
-        MotorcycleModelRefDto(id = 11, brand = "Honda", modelName = "CBR150R", engineCc = 150, standardPrice = 38_500_000L),
-        MotorcycleModelRefDto(id = 3, brand = "Honda", modelName = "Genio", engineCc = 110, standardPrice = 20_000_000L),
-        MotorcycleModelRefDto(id = 6, brand = "Honda", modelName = "PCX 160", engineCc = 160, standardPrice = 33_000_000L),
-        MotorcycleModelRefDto(id = 9, brand = "Honda", modelName = "Revo", engineCc = 110, standardPrice = 16_500_000L),
-        MotorcycleModelRefDto(id = 2, brand = "Honda", modelName = "Scoopy", engineCc = 110, standardPrice = 22_500_000L),
-        MotorcycleModelRefDto(id = 8, brand = "Honda", modelName = "Supra X 125", engineCc = 125, standardPrice = 19_500_000L),
-        MotorcycleModelRefDto(id = 4, brand = "Honda", modelName = "Vario 125", engineCc = 125, standardPrice = 23_500_000L),
-        MotorcycleModelRefDto(id = 5, brand = "Honda", modelName = "Vario 160", engineCc = 160, standardPrice = 27_500_000L),
-        MotorcycleModelRefDto(id = 24, brand = "Kawasaki", modelName = "KLX 150", engineCc = 150, standardPrice = 34_000_000L),
-        MotorcycleModelRefDto(id = 25, brand = "Kawasaki", modelName = "Ninja 250", engineCc = 250, standardPrice = 68_000_000L),
-        MotorcycleModelRefDto(id = 22, brand = "Suzuki", modelName = "GSX-R150", engineCc = 150, standardPrice = 35_500_000L),
-        MotorcycleModelRefDto(id = 21, brand = "Suzuki", modelName = "Nex II", engineCc = 115, standardPrice = 19_500_000L),
-        MotorcycleModelRefDto(id = 23, brand = "Suzuki", modelName = "Satria F150", engineCc = 150, standardPrice = 28_500_000L),
-        MotorcycleModelRefDto(id = 17, brand = "Yamaha", modelName = "Aerox 155", engineCc = 155, standardPrice = 28_500_000L),
-        MotorcycleModelRefDto(id = 16, brand = "Yamaha", modelName = "NMAX 155", engineCc = 155, standardPrice = 34_000_000L)
+        MotorcycleModelRef(id = 7, brand = "Honda", modelName = "ADV 160", engineCc = 160, standardPrice = 36_500_000L),
+        MotorcycleModelRef(id = 1, brand = "Honda", modelName = "Beat", engineCc = 110, standardPrice = 18_500_000L),
+        MotorcycleModelRef(id = 10, brand = "Honda", modelName = "CB150R Streetfire", engineCc = 150, standardPrice = 31_500_000L),
+        MotorcycleModelRef(id = 11, brand = "Honda", modelName = "CBR150R", engineCc = 150, standardPrice = 38_500_000L),
+        MotorcycleModelRef(id = 3, brand = "Honda", modelName = "Genio", engineCc = 110, standardPrice = 20_000_000L),
+        MotorcycleModelRef(id = 6, brand = "Honda", modelName = "PCX 160", engineCc = 160, standardPrice = 33_000_000L),
+        MotorcycleModelRef(id = 9, brand = "Honda", modelName = "Revo", engineCc = 110, standardPrice = 16_500_000L),
+        MotorcycleModelRef(id = 2, brand = "Honda", modelName = "Scoopy", engineCc = 110, standardPrice = 22_500_000L),
+        MotorcycleModelRef(id = 8, brand = "Honda", modelName = "Supra X 125", engineCc = 125, standardPrice = 19_500_000L),
+        MotorcycleModelRef(id = 4, brand = "Honda", modelName = "Vario 125", engineCc = 125, standardPrice = 23_500_000L),
+        MotorcycleModelRef(id = 5, brand = "Honda", modelName = "Vario 160", engineCc = 160, standardPrice = 27_500_000L),
+        MotorcycleModelRef(id = 24, brand = "Kawasaki", modelName = "KLX 150", engineCc = 150, standardPrice = 34_000_000L),
+        MotorcycleModelRef(id = 25, brand = "Kawasaki", modelName = "Ninja 250", engineCc = 250, standardPrice = 68_000_000L),
+        MotorcycleModelRef(id = 22, brand = "Suzuki", modelName = "GSX-R150", engineCc = 150, standardPrice = 35_500_000L),
+        MotorcycleModelRef(id = 21, brand = "Suzuki", modelName = "Nex II", engineCc = 115, standardPrice = 19_500_000L),
+        MotorcycleModelRef(id = 23, brand = "Suzuki", modelName = "Satria F150", engineCc = 150, standardPrice = 28_500_000L),
+        MotorcycleModelRef(id = 17, brand = "Yamaha", modelName = "Aerox 155", engineCc = 155, standardPrice = 28_500_000L),
+        MotorcycleModelRef(id = 16, brand = "Yamaha", modelName = "NMAX 155", engineCc = 155, standardPrice = 34_000_000L)
     )
 
     @Test

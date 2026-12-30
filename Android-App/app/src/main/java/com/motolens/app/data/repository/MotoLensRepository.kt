@@ -3,20 +3,38 @@ package com.motolens.app.data.repository
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.motolens.app.BuildConfig
+import com.motolens.app.core.BaseUrlValidationResult
+import com.motolens.app.core.BaseUrlValidator
+import com.motolens.app.core.CleartextHttpNotAllowedException
 import com.motolens.app.data.local.SessionManager
-import com.motolens.app.data.model.*
-import com.motolens.app.data.remote.BaseUrlValidationResult
-import com.motolens.app.data.remote.BaseUrlValidator
-import com.motolens.app.data.remote.CleartextHttpNotAllowedException
+import com.motolens.app.data.mapper.toDomain
+import com.motolens.app.data.model.ApiResponse
+import com.motolens.app.data.model.CreateInquiryRequestDto
+import com.motolens.app.data.model.HealthCheckDataDto
+import com.motolens.app.data.model.LoginRequestDto
+import com.motolens.app.data.model.PublishMotorcycleRequestDto
+import com.motolens.app.data.model.RegisterRequestDto
+import com.motolens.app.data.model.SubmitFeedbackRequestDto
+import com.motolens.app.data.model.UpdateInquiryStatusRequestDto
+import com.motolens.app.data.model.UpdateMotorcycleRequestDto
 import com.motolens.app.data.remote.MotoLensApiService
+import com.motolens.app.domain.model.HealthCheckData
+import com.motolens.app.domain.model.InquiryItem
+import com.motolens.app.domain.model.MotorcycleDetail
+import com.motolens.app.domain.model.MotorcycleInspection
+import com.motolens.app.domain.model.MotorcycleListItem
+import com.motolens.app.domain.model.MotorcycleModelRef
+import com.motolens.app.domain.model.NotificationItem
+import com.motolens.app.domain.model.UserProfile
+import com.motolens.app.domain.repository.MotoLensGateway
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import retrofit2.Response
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -24,25 +42,25 @@ import java.util.concurrent.TimeUnit
 class MotoLensRepository(
     private val apiService: MotoLensApiService,
     private val sessionManager: SessionManager
-) {
+) : MotoLensGateway {
     private val gson = Gson()
 
-    fun getActiveBaseUrl(): String = sessionManager.getBaseUrl()
+    override fun getActiveBaseUrl(): String = sessionManager.getBaseUrl()
 
-    fun updateBaseUrl(url: String): BaseUrlValidationResult = sessionManager.setBaseUrl(url)
+    override fun updateBaseUrl(url: String): BaseUrlValidationResult = sessionManager.setBaseUrl(url)
 
-    fun getSavedUser(): UserDto? = sessionManager.getSavedUser()
+    override fun getSavedUser(): UserProfile? = sessionManager.getSavedUser()?.toDomain()
 
-    fun isLoggedIn(): Boolean = !sessionManager.getAuthToken().isNullOrBlank()
+    override fun isLoggedIn(): Boolean = !sessionManager.getAuthToken().isNullOrBlank()
 
-    suspend fun checkServerHealth(): Result<HealthCheckDataDto> = safeApiCall {
+    suspend fun checkServerHealth(): Result<HealthCheckData> = safeApiCall {
         apiService.getHealth()
-    }
+    }.map { it.toDomain() }
 
     /**
      * Menguji konektivitas kandidat Base URL secara sementara TANPA menimpa URL aktif di SessionManager.
      */
-    suspend fun checkServerHealthAt(candidateUrl: String): Result<HealthCheckDataDto> =
+    override suspend fun checkServerHealthAt(candidateUrl: String): Result<HealthCheckData> =
         withContext(Dispatchers.IO) {
             try {
                 val validated = BaseUrlValidator.validateAndNormalize(candidateUrl, BuildConfig.DEBUG)
@@ -65,10 +83,13 @@ class MotoLensRepository(
                     if (resp.isSuccessful && raw.isNotBlank()) {
                         val type = object : TypeToken<ApiResponse<HealthCheckDataDto>>() {}.type
                         val parsed: ApiResponse<HealthCheckDataDto>? = gson.fromJson(raw, type)
-                        if (parsed?.success == true && parsed.data != null) {
-                            Result.success(parsed.data)
+                        val healthData = parsed?.data
+                        if (parsed?.success == true && healthData != null) {
+                            Result.success(healthData.toDomain())
                         } else {
-                            Result.failure(Exception(parsed?.message?.ifBlank { "Respons health tidak valid" } ?: "Respons health tidak valid"))
+                            Result.failure(
+                                Exception(parsed?.message?.ifBlank { "Respons health tidak valid" } ?: "Respons health tidak valid")
+                            )
                         }
                     } else {
                         Result.failure(Exception("HTTP ${resp.code}: ${resp.message.ifBlank { "Server tidak merespons" }}"))
@@ -79,22 +100,22 @@ class MotoLensRepository(
             }
         }
 
-    suspend fun login(email: String, password: String): Result<UserDto> {
+    override suspend fun login(email: String, password: String): Result<UserProfile> {
         val res = safeApiCall {
             apiService.login(LoginRequestDto(email = email.trim(), password = password))
         }
         return res.map { authData ->
             sessionManager.saveSession(authData.token, authData.user)
-            authData.user
+            authData.user.toDomain()
         }
     }
 
-    suspend fun register(
+    override suspend fun register(
         name: String,
         email: String,
         password: String,
         phoneWhatsapp: String
-    ): Result<UserDto> {
+    ): Result<UserProfile> {
         val res = safeApiCall {
             apiService.register(
                 RegisterRequestDto(
@@ -108,11 +129,11 @@ class MotoLensRepository(
         }
         return res.map { authData ->
             sessionManager.saveSession(authData.token, authData.user)
-            authData.user
+            authData.user.toDomain()
         }
     }
 
-    suspend fun logout() {
+    override suspend fun logout() {
         try {
             apiService.logout()
         } catch (_: Exception) {
@@ -122,7 +143,7 @@ class MotoLensRepository(
         }
     }
 
-    suspend fun refreshProfile(): Result<UserDto> {
+    suspend fun refreshProfile(): Result<UserProfile> {
         val res = safeApiCall { apiService.getMe() }
         res.onSuccess { user ->
             val currentToken = sessionManager.getAuthToken()
@@ -130,21 +151,21 @@ class MotoLensRepository(
                 sessionManager.saveSession(currentToken, user)
             }
         }
-        return res
+        return res.map { it.toDomain() }
     }
 
-    suspend fun getMotorcycleModels(brand: String? = null): Result<List<MotorcycleModelRefDto>> =
+    override suspend fun getMotorcycleModels(brand: String?): Result<List<MotorcycleModelRef>> =
         safeApiCall {
             apiService.getMotorcycleModels(brand = brand)
-        }
+        }.map { list -> list.map { it.toDomain() } }
 
-    suspend fun getCatalog(
-        search: String? = null,
-        brand: String? = null,
-        priceLabel: String? = null,
-        conditionGrade: String? = null,
-        sort: String = "newest"
-    ): Result<List<MotorcycleListItemDto>> = safeApiCall {
+    override suspend fun getCatalog(
+        search: String?,
+        brand: String?,
+        priceLabel: String?,
+        conditionGrade: String?,
+        sort: String
+    ): Result<List<MotorcycleListItem>> = safeApiCall {
         apiService.getCatalog(
             search = search?.takeIf { it.isNotBlank() },
             brand = brand?.takeIf { it.isNotBlank() },
@@ -152,32 +173,32 @@ class MotoLensRepository(
             conditionGrade = conditionGrade?.takeIf { it.isNotBlank() },
             sort = sort
         )
-    }
+    }.map { list -> list.map { it.toDomain() } }
 
-    suspend fun getMotorcycleDetail(id: Int): Result<MotorcycleDetailDto> = safeApiCall {
+    override suspend fun getMotorcycleDetail(id: Int): Result<MotorcycleDetail> = safeApiCall {
         apiService.getMotorcycleDetail(id)
-    }
+    }.map { it.toDomain() }
 
-    suspend fun getMyMotorcycles(): Result<List<MotorcycleListItemDto>> = safeApiCall {
+    override suspend fun getMyMotorcycles(): Result<List<MotorcycleListItem>> = safeApiCall {
         apiService.getMyMotorcycles()
-    }
+    }.map { list -> list.map { it.toDomain() } }
 
     /**
      * Sends live CameraX JPEG photo (`source_type = "android_camera"`) to `POST /api/v1/motorcycles/inspect`
      */
-    suspend fun inspectFromCameraX(
+    override suspend fun inspectFromCameraX(
         photoFile: File,
         motorcycleModelId: Int?,
-        brand: String? = null,
-        modelName: String? = null,
+        brand: String?,
+        modelName: String?,
         year: Int,
         odometerKm: Int,
         taxStatus: String,
-        sellerPrice: Long? = null,
-        latitude: Double? = null,
-        longitude: Double? = null,
-        locationAccuracyM: Float? = null
-    ): Result<MotorcycleInspectionDto> = safeApiCall {
+        sellerPrice: Long?,
+        latitude: Double?,
+        longitude: Double?,
+        locationAccuracyM: Float?
+    ): Result<MotorcycleInspection> = safeApiCall {
         val textPlain = "text/plain".toMediaTypeOrNull()
         val imageJpeg = "image/jpeg".toMediaTypeOrNull()
 
@@ -201,20 +222,20 @@ class MotoLensRepository(
             longitude = longitude?.toString()?.toRequestBody(textPlain),
             locationAccuracyM = locationAccuracyM?.toString()?.toRequestBody(textPlain)
         )
-    }
+    }.map { it.toDomain() }
 
-    suspend fun publishMotorcycle(
+    override suspend fun publishMotorcycle(
         inspectionId: Int,
-        motorcycleModelId: Int? = null,
-        brand: String? = null,
-        modelName: String? = null,
+        motorcycleModelId: Int?,
+        brand: String?,
+        modelName: String?,
         title: String,
         description: String?,
         sellerPrice: Long,
         locationAddress: String,
-        latitude: Double? = null,
-        longitude: Double? = null
-    ): Result<MotorcycleDetailDto> = safeApiCall {
+        latitude: Double?,
+        longitude: Double?
+    ): Result<MotorcycleDetail> = safeApiCall {
         apiService.publishMotorcycle(
             PublishMotorcycleRequestDto(
                 inspectionId = inspectionId,
@@ -229,13 +250,13 @@ class MotoLensRepository(
                 longitude = longitude
             )
         )
-    }
+    }.map { it.toDomain() }
 
-    suspend fun updateMotorcycle(
+    override suspend fun updateMotorcycle(
         id: Int,
         sellerPrice: Long,
         status: String
-    ): Result<MotorcycleDetailDto> = safeApiCall {
+    ): Result<MotorcycleDetail> = safeApiCall {
         apiService.updateMotorcycle(
             id = id,
             payload = UpdateMotorcycleRequestDto(
@@ -243,38 +264,38 @@ class MotoLensRepository(
                 status = status
             )
         )
-    }
+    }.map { it.toDomain() }
 
-    suspend fun deleteMotorcycle(id: Int): Result<Unit> = safeApiCallUnit {
+    override suspend fun deleteMotorcycle(id: Int): Result<Unit> = safeApiCallUnit {
         apiService.deleteMotorcycle(id)
     }
 
-    suspend fun submitInspectionFeedback(
+    override suspend fun submitInspectionFeedback(
         inspectionId: Int,
         feedbackType: String,
         comment: String
-    ): Result<Any> = safeApiCall {
+    ): Result<Unit> = safeApiCall {
         apiService.submitInspectionFeedback(
             inspectionId = inspectionId,
             payload = SubmitFeedbackRequestDto(feedbackType = feedbackType, comment = comment)
         )
-    }
+    }.map { Unit }
 
-    suspend fun toggleFavorite(motorcycleId: Int): Result<ToggleFavoriteResponseDto> =
+    override suspend fun toggleFavorite(motorcycleId: Int): Result<Boolean> =
         safeApiCall {
             apiService.toggleFavorite(motorcycleId)
-        }
+        }.map { it.isFavorited }
 
-    suspend fun getInquiries(role: String): Result<List<InquiryItemDto>> = safeApiCall {
+    override suspend fun getInquiries(role: String): Result<List<InquiryItem>> = safeApiCall {
         apiService.getInquiries(role = role)
-    }
+    }.map { list -> list.map { it.toDomain() } }
 
-    suspend fun createInquiry(
+    override suspend fun createInquiry(
         motorcycleId: Int,
         appointmentDate: String,
         offeredPrice: Long?,
         notes: String?
-    ): Result<InquiryItemDto> = safeApiCall {
+    ): Result<InquiryItem> = safeApiCall {
         apiService.createInquiry(
             CreateInquiryRequestDto(
                 motorcycleId = motorcycleId,
@@ -283,22 +304,22 @@ class MotoLensRepository(
                 notes = notes?.takeIf { it.isNotBlank() }
             )
         )
-    }
+    }.map { it.toDomain() }
 
-    suspend fun updateInquiryStatus(inquiryId: Int, status: String): Result<InquiryItemDto> =
+    override suspend fun updateInquiryStatus(inquiryId: Int, status: String): Result<InquiryItem> =
         safeApiCall {
             apiService.updateInquiryStatus(inquiryId, UpdateInquiryStatusRequestDto(status))
-        }
+        }.map { it.toDomain() }
 
-    suspend fun cancelInquiry(inquiryId: Int): Result<InquiryItemDto> = safeApiCall {
+    override suspend fun cancelInquiry(inquiryId: Int): Result<InquiryItem> = safeApiCall {
         apiService.cancelInquiry(inquiryId)
-    }
+    }.map { it.toDomain() }
 
-    suspend fun getNotifications(): Result<Pair<List<NotificationItemDto>, Int>> {
+    override suspend fun getNotifications(): Result<Pair<List<NotificationItem>, Int>> {
         return try {
             val response = apiService.getNotifications()
             if (response.isSuccessful && response.body()?.success == true) {
-                val items = response.body()?.data ?: emptyList()
+                val items = (response.body()?.data ?: emptyList()).map { it.toDomain() }
                 val unread = response.body()?.meta?.unreadCount
                     ?: items.count { !it.isRead }
                 Result.success(items to unread)
@@ -310,9 +331,9 @@ class MotoLensRepository(
         }
     }
 
-    suspend fun markAllNotificationsRead(): Result<Any> = safeApiCall {
+    override suspend fun markAllNotificationsRead(): Result<Unit> = safeApiCall {
         apiService.markAllNotificationsRead()
-    }
+    }.map { Unit }
 
     private suspend fun <T> safeApiCall(call: suspend () -> Response<ApiResponse<T>>): Result<T> {
         return try {

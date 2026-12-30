@@ -19,10 +19,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.motolens.app.data.model.ExplainablePriceBreakdownDto
-import com.motolens.app.data.model.MotorcycleListItemDto
+import com.motolens.app.core.Formatters
+import com.motolens.app.domain.model.ExplainablePriceBreakdown
+import com.motolens.app.domain.model.MotorcycleListItem
 import com.motolens.app.ui.theme.*
-import com.motolens.app.util.Formatters
 
 /**
  * PRD Compliant Semantic PriceBadge (Emerald for good_deal, Sky Blue for fair_price, Rose Red for overpriced)
@@ -164,7 +164,7 @@ private fun DamagePill(text: String, accent: Color) {
  */
 @Composable
 fun MotorcycleShowroomCard(
-    item: MotorcycleListItemDto,
+    item: MotorcycleListItem,
     activeBaseUrl: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -352,7 +352,7 @@ fun MotorcycleShowroomCard(
  */
 @Composable
 fun ExplainablePriceBreakdownCard(
-    breakdown: ExplainablePriceBreakdownDto,
+    breakdown: ExplainablePriceBreakdown,
     modifier: Modifier = Modifier
 ) {
     Card(

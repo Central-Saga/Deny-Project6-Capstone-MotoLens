@@ -25,21 +25,21 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.motolens.app.domain.util.MotorcycleModelMatcher
 import com.motolens.app.ui.components.HybridVehicleModelInput
 import com.motolens.app.ui.theme.*
-import com.motolens.app.ui.viewmodel.MotoLensUiState
-import com.motolens.app.util.MotorcycleModelMatcher
+import com.motolens.app.ui.viewmodel.MotoLensViewModel
+import com.motolens.app.ui.viewmodel.ScreenDraftsUiState
 import java.util.Calendar
 
 /**
  * Vehicle Specification Form after Live CameraX Capture (`InspectionFormScreen`).
- * Supports hybrid dropdown + free-text brand/model input and sends `multipart/form-data`
- * with `source_type = "android_camera"` to `POST /api/v1/motorcycles/inspect`.
  */
 @Composable
 fun InspectionFormScreen(
-    uiState: MotoLensUiState,
+    viewModel: MotoLensViewModel,
     onRetakePhoto: () -> Unit,
     onReloadModels: () -> Unit = {},
     onRunInspection: (
@@ -52,24 +52,27 @@ fun InspectionFormScreen(
         sellerPrice: Long?
     ) -> Unit
 ) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val draftsState by viewModel.draftsState.collectAsStateWithLifecycle()
+    val drafts = (draftsState as ScreenDraftsUiState.Active).drafts
+
     val models = uiState.motorcycleModels
     LaunchedEffect(Unit) {
         if (uiState.motorcycleModels.isEmpty() && !uiState.isLoadingModels) {
             onReloadModels()
         }
+        viewModel.updateDrafts {
+            it.copy(
+                formBrand = it.formBrand.ifBlank { uiState.inspectedBrand },
+                formModel = it.formModel.ifBlank { uiState.inspectedModelName },
+                formYear = it.formYear.ifBlank { uiState.inspectedYear.toString() }
+            )
+        }
     }
 
     val currentYear = remember { Calendar.getInstance().get(Calendar.YEAR) }
-    var brandInput by remember { mutableStateOf(uiState.inspectedBrand) }
-    var modelInput by remember { mutableStateOf(uiState.inspectedModelName) }
-    var yearStr by remember { mutableStateOf(uiState.inspectedYear.toString()) }
-    var odometerStr by remember { mutableStateOf("") }
-    var taxStatus by remember { mutableStateOf("active") }
-    var sellerPriceStr by remember { mutableStateOf("") }
-    var validationError by remember { mutableStateOf<String?>(null) }
-
-    val resolvedSelection = remember(models, brandInput, modelInput) {
-        MotorcycleModelMatcher.resolveSelection(models, brandInput, modelInput)
+    val resolvedSelection = remember(models, drafts.formBrand, drafts.formModel) {
+        MotorcycleModelMatcher.resolveSelection(models, drafts.formBrand, drafts.formModel)
     }
     val photoFile = uiState.capturedPhotoFile
     val hasValidPhoto = photoFile != null && photoFile.exists() && photoFile.length() > 0L
@@ -90,7 +93,6 @@ fun InspectionFormScreen(
             color = ZincTextPrimary
         )
 
-        // 1. Captured CameraX Photo Preview Card (with null photo guard)
         Card(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = CarbonBlack),
@@ -198,7 +200,6 @@ fun InspectionFormScreen(
             }
         }
 
-        // 2. Vehicle Data Inputs (Hybrid Dropdown + Free-Text Brand & Model)
         Card(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = CardSurfaceWhite),
@@ -218,15 +219,13 @@ fun InspectionFormScreen(
 
                 HybridVehicleModelInput(
                     models = models,
-                    brandValue = brandInput,
-                    modelValue = modelInput,
-                    onBrandChange = {
-                        brandInput = it
-                        validationError = null
+                    brandValue = drafts.formBrand,
+                    modelValue = drafts.formModel,
+                    onBrandChange = { next ->
+                        viewModel.updateDrafts { it.copy(formBrand = next, formValidationError = null) }
                     },
-                    onModelChange = {
-                        modelInput = it
-                        validationError = null
+                    onModelChange = { next ->
+                        viewModel.updateDrafts { it.copy(formModel = next, formValidationError = null) }
                     },
                     isLoadingModels = uiState.isLoadingModels,
                     modelsErrorMessage = uiState.modelsErrorMessage,
@@ -235,10 +234,10 @@ fun InspectionFormScreen(
 
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
-                        value = yearStr,
-                        onValueChange = {
-                            yearStr = it.filter { ch -> ch.isDigit() }.take(4)
-                            validationError = null
+                        value = drafts.formYear,
+                        onValueChange = { next ->
+                            val clean = next.filter { ch -> ch.isDigit() }.take(4)
+                            viewModel.updateDrafts { it.copy(formYear = clean, formValidationError = null) }
                         },
                         label = { Text("Tahun", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         placeholder = { Text("Contoh: 2023") },
@@ -248,10 +247,10 @@ fun InspectionFormScreen(
                     )
 
                     OutlinedTextField(
-                        value = odometerStr,
-                        onValueChange = {
-                            odometerStr = it.filter { ch -> ch.isDigit() }
-                            validationError = null
+                        value = drafts.formOdometer,
+                        onValueChange = { next ->
+                            val clean = next.filter { ch -> ch.isDigit() }
+                            viewModel.updateDrafts { it.copy(formOdometer = clean, formValidationError = null) }
                         },
                         label = { Text("Odometer (KM)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         placeholder = { Text("Contoh: 14500") },
@@ -261,7 +260,6 @@ fun InspectionFormScreen(
                     )
                 }
 
-                // Tax Status Selector (horizontally scrollable to prevent clipping on narrow screens)
                 Text("Status Pajak STNK:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Row(
                     modifier = Modifier
@@ -270,8 +268,8 @@ fun InspectionFormScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     FilterChip(
-                        selected = taxStatus == "active",
-                        onClick = { taxStatus = "active" },
+                        selected = drafts.formTaxStatus == "active",
+                        onClick = { viewModel.updateDrafts { it.copy(formTaxStatus = "active") } },
                         label = { Text("Pajak Hidup (Active)", fontWeight = FontWeight.Bold) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = CarbonBlack,
@@ -279,8 +277,8 @@ fun InspectionFormScreen(
                         )
                     )
                     FilterChip(
-                        selected = taxStatus == "expired",
-                        onClick = { taxStatus = "expired" },
+                        selected = drafts.formTaxStatus == "expired",
+                        onClick = { viewModel.updateDrafts { it.copy(formTaxStatus = "expired") } },
                         label = { Text("Pajak Mati (Expired)", fontWeight = FontWeight.Bold) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = CrimsonRedPrimary,
@@ -290,10 +288,10 @@ fun InspectionFormScreen(
                 }
 
                 OutlinedTextField(
-                    value = sellerPriceStr,
-                    onValueChange = {
-                        sellerPriceStr = it.filter { ch -> ch.isDigit() }
-                        validationError = null
+                    value = drafts.formSellerPrice,
+                    onValueChange = { next ->
+                        val clean = next.filter { ch -> ch.isDigit() }
+                        viewModel.updateDrafts { it.copy(formSellerPrice = clean, formValidationError = null) }
                     },
                     label = { Text("Rencana Harga Jual Penjual (Rp - Opsional)") },
                     placeholder = { Text("Contoh: 24500000") },
@@ -302,7 +300,7 @@ fun InspectionFormScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                validationError?.let { errText ->
+                drafts.formValidationError?.let { errText ->
                     Text(
                         text = errText,
                         color = CrimsonRedPrimary,
@@ -314,21 +312,29 @@ fun InspectionFormScreen(
                 Button(
                     onClick = {
                         if (!hasValidPhoto) {
-                            validationError = "Foto kamera belum tersedia. Silakan ambil foto melalui CameraX."
+                            viewModel.updateDrafts {
+                                it.copy(formValidationError = "Foto kamera belum tersedia. Silakan ambil foto melalui CameraX.")
+                            }
                             return@Button
                         }
                         if (resolvedSelection.brand.isBlank() || resolvedSelection.modelName.isBlank()) {
-                            validationError = "Merek dan tipe/model motor wajib diisi atau dipilih terlebih dahulu."
+                            viewModel.updateDrafts {
+                                it.copy(formValidationError = "Merek dan tipe/model motor wajib diisi atau dipilih terlebih dahulu.")
+                            }
                             return@Button
                         }
-                        val parsedYear = yearStr.toIntOrNull()
+                        val parsedYear = drafts.formYear.toIntOrNull()
                         if (parsedYear == null || parsedYear !in 1980..(currentYear + 1)) {
-                            validationError = "Masukkan tahun pembuatan yang valid (1980–${currentYear + 1})."
+                            viewModel.updateDrafts {
+                                it.copy(formValidationError = "Masukkan tahun pembuatan yang valid (1980–${currentYear + 1}).")
+                            }
                             return@Button
                         }
-                        val parsedOdo = odometerStr.toIntOrNull()
+                        val parsedOdo = drafts.formOdometer.toIntOrNull()
                         if (parsedOdo == null || parsedOdo < 0) {
-                            validationError = "Masukkan angka odometer (KM) motor terlebih dahulu."
+                            viewModel.updateDrafts {
+                                it.copy(formValidationError = "Masukkan angka odometer (KM) motor terlebih dahulu.")
+                            }
                             return@Button
                         }
                         onRunInspection(
@@ -337,8 +343,8 @@ fun InspectionFormScreen(
                             resolvedSelection.modelName,
                             parsedYear,
                             parsedOdo,
-                            taxStatus,
-                            sellerPriceStr.toLongOrNull()
+                            drafts.formTaxStatus,
+                            drafts.formSellerPrice.toLongOrNull()
                         )
                     },
                     enabled = !uiState.isInspecting && hasValidPhoto,

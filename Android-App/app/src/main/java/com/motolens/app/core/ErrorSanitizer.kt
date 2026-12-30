@@ -1,6 +1,5 @@
-package com.motolens.app.util
+package com.motolens.app.core
 
-import com.motolens.app.data.remote.CleartextHttpNotAllowedException
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException

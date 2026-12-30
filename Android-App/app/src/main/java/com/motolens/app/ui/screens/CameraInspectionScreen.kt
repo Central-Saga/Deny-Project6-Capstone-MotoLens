@@ -45,10 +45,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.location.LocationServices
+import com.motolens.app.core.ImageCompressor
 import com.motolens.app.ui.theme.CarbonBlack
 import com.motolens.app.ui.theme.CrimsonRedPrimary
-import com.motolens.app.util.ImageCompressor
+import com.motolens.app.ui.viewmodel.MotoLensViewModel
+import com.motolens.app.ui.viewmodel.ScreenDraftsUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -56,12 +59,10 @@ import java.io.File
 
 /**
  * Live Field Inspection CameraX Screen (PRD Bab 2.2 & Bab 9).
- * Enforces direct back-camera capture (`source_type = "android_camera"`) with NO gallery picker route,
- * Frame Guide Overlay, lighting tips, EXIF rotation normalization, and JPEG compression <= 2 MB
- * offloaded to `Dispatchers.IO` so the UI never freezes.
  */
 @Composable
 fun CameraInspectionScreen(
+    viewModel: MotoLensViewModel,
     onBack: () -> Unit = {},
     onPhotoCaptured: (photoFile: File, lat: Double?, lng: Double?, accuracyM: Float?) -> Unit
 ) {
@@ -69,40 +70,37 @@ fun CameraInspectionScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
 
-    var hasCameraPermission by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
-                PackageManager.PERMISSION_GRANTED
-        )
-    }
-    var hasLocationPermission by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
-                PackageManager.PERMISSION_GRANTED ||
-                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
-                PackageManager.PERMISSION_GRANTED
-        )
-    }
-    var permissionRequestedOnce by remember { mutableStateOf(false) }
-
-    var gpsLat by remember { mutableStateOf<Double?>(null) }
-    var gpsLng by remember { mutableStateOf<Double?>(null) }
-    var gpsAcc by remember { mutableStateOf<Float?>(null) }
-    var isCapturing by remember { mutableStateOf(false) }
-    var cameraError by remember { mutableStateOf<String?>(null) }
+    val draftsState by viewModel.draftsState.collectAsStateWithLifecycle()
+    val drafts = (draftsState as ScreenDraftsUiState.Active).drafts
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
-        permissionRequestedOnce = true
-        hasCameraPermission = result[Manifest.permission.CAMERA] == true
-        hasLocationPermission =
+        val camGranted = result[Manifest.permission.CAMERA] == true
+        val locGranted =
             result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
                 result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        viewModel.updateDrafts {
+            it.copy(
+                permissionRequestedOnce = true,
+                hasCameraPermission = camGranted,
+                hasLocationPermission = locGranted
+            )
+        }
     }
 
     LaunchedEffect(Unit) {
-        if (!hasCameraPermission || !hasLocationPermission) {
+        val camGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        val locGranted =
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+        viewModel.updateDrafts {
+            it.copy(hasCameraPermission = camGranted, hasLocationPermission = locGranted)
+        }
+        if (!camGranted || !locGranted) {
             permissionLauncher.launch(
                 arrayOf(
                     Manifest.permission.CAMERA,
@@ -113,13 +111,12 @@ fun CameraInspectionScreen(
         }
     }
 
-    // Fetch last known location if permitted (PRD Bab 9.4: Never fabricate coordinates if denied)
-    LaunchedEffect(hasLocationPermission) {
-        if (hasLocationPermission) {
+    LaunchedEffect(drafts.hasLocationPermission) {
+        if (drafts.hasLocationPermission) {
             fetchLastLocationSafe(context) { lat, lng, acc ->
-                gpsLat = lat
-                gpsLng = lng
-                gpsAcc = acc
+                viewModel.updateDrafts {
+                    it.copy(cameraGpsLat = lat, cameraGpsLng = lng, cameraGpsAcc = acc)
+                }
             }
         }
     }
@@ -135,8 +132,7 @@ fun CameraInspectionScreen(
             .fillMaxSize()
             .background(CarbonBlack)
     ) {
-        if (!hasCameraPermission) {
-            // Top-right Close / Back Button on Permission Denied State
+        if (!drafts.hasCameraPermission) {
             IconButton(
                 onClick = onBack,
                 modifier = Modifier
@@ -150,7 +146,6 @@ fun CameraInspectionScreen(
                 )
             }
 
-            // Permission Denied State
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -196,7 +191,7 @@ fun CameraInspectionScreen(
                     Text("Berikan Izin Kamera", fontWeight = FontWeight.Bold)
                 }
 
-                if (permissionRequestedOnce) {
+                if (drafts.permissionRequestedOnce) {
                     Spacer(modifier = Modifier.height(10.dp))
                     OutlinedButton(
                         onClick = {
@@ -207,7 +202,9 @@ fun CameraInspectionScreen(
                                 }
                                 context.startActivity(intent)
                             } catch (_: Exception) {
-                                cameraError = "Tidak dapat membuka halaman Pengaturan Aplikasi."
+                                viewModel.updateDrafts {
+                                    it.copy(cameraError = "Tidak dapat membuka halaman Pengaturan Aplikasi.")
+                                }
                             }
                         },
                         border = BorderStroke(1.dp, Color(0xFF52525B))
@@ -229,7 +226,6 @@ fun CameraInspectionScreen(
                 }
             }
         } else {
-            // 1. CameraX Live PreviewView
             AndroidView(
                 factory = { ctx ->
                     val previewView = PreviewView(ctx)
@@ -248,7 +244,9 @@ fun CameraInspectionScreen(
                                 imageCapture
                             )
                         } catch (e: Exception) {
-                            cameraError = "Gagal memuat kamera belakang: ${e.localizedMessage}"
+                            viewModel.updateDrafts {
+                                it.copy(cameraError = "Gagal memuat kamera belakang: ${e.localizedMessage}")
+                            }
                         }
                     }, ContextCompat.getMainExecutor(ctx))
                     previewView
@@ -256,7 +254,6 @@ fun CameraInspectionScreen(
                 modifier = Modifier.fillMaxSize()
             )
 
-            // 2. Frame Guide Overlay (Panduan Bingkai Bodi Motor di Tengah Layar)
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val frameW = size.width * 0.84f
                 val frameH = size.height * 0.44f
@@ -283,7 +280,6 @@ fun CameraInspectionScreen(
                 drawLine(CrimsonRedPrimary, Offset(left + frameW, top + frameH - cornerLen), Offset(left + frameW, top + frameH), strokeW)
             }
 
-            // 3. Top HUD Guidance, Close Button & Verification Banner
             Column(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -356,7 +352,6 @@ fun CameraInspectionScreen(
                     }
                 }
 
-                // GPS Status Pill
                 Surface(
                     color = CarbonBlack.copy(alpha = 0.8f),
                     contentColor = Color.White,
@@ -370,12 +365,12 @@ fun CameraInspectionScreen(
                         Icon(
                             imageVector = Icons.Default.GpsFixed,
                             contentDescription = null,
-                            tint = if (gpsLat != null) Color(0xFF34D399) else Color(0xFF94A3B8),
+                            tint = if (drafts.cameraGpsLat != null) Color(0xFF34D399) else Color(0xFF94A3B8),
                             modifier = Modifier.size(13.dp)
                         )
                         Text(
-                            text = if (gpsLat != null) {
-                                "Geotagging Aktif (±${gpsAcc?.toInt() ?: 15}m)"
+                            text = if (drafts.cameraGpsLat != null) {
+                                "Geotagging Aktif (±${drafts.cameraGpsAcc?.toInt() ?: 15}m)"
                             } else {
                                 "Geotagging Opsional (Tanpa Koordinat Palsu)"
                             },
@@ -386,7 +381,6 @@ fun CameraInspectionScreen(
                 }
             }
 
-            // 4. Bottom Shutter Control Bar (Strictly Live Capture, No Gallery Button)
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -396,7 +390,7 @@ fun CameraInspectionScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                cameraError?.let { errText ->
+                drafts.cameraError?.let { errText ->
                     Text(
                         text = errText,
                         color = Color(0xFFF87171),
@@ -408,9 +402,8 @@ fun CameraInspectionScreen(
 
                 Button(
                     onClick = {
-                        if (isCapturing) return@Button
-                        isCapturing = true
-                        cameraError = null
+                        if (drafts.isCapturingPhoto) return@Button
+                        viewModel.updateDrafts { it.copy(isCapturingPhoto = true, cameraError = null) }
                         val rawFile = File(
                             context.cacheDir,
                             "raw_capture_${System.currentTimeMillis()}.jpg"
@@ -421,7 +414,6 @@ fun CameraInspectionScreen(
                             ContextCompat.getMainExecutor(context),
                             object : ImageCapture.OnImageSavedCallback {
                                 override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                                    // Normalize EXIF orientation & compress <= 2 MB on background thread (Dispatchers.IO)
                                     coroutineScope.launch {
                                         try {
                                             val compressed = withContext(Dispatchers.IO) {
@@ -436,30 +428,43 @@ fun CameraInspectionScreen(
                                                     }
                                                 }
                                             }
-                                            isCapturing = false
-                                            onPhotoCaptured(compressed, gpsLat, gpsLng, gpsAcc)
+                                            viewModel.updateDrafts { it.copy(isCapturingPhoto = false) }
+                                            onPhotoCaptured(
+                                                compressed,
+                                                drafts.cameraGpsLat,
+                                                drafts.cameraGpsLng,
+                                                drafts.cameraGpsAcc
+                                            )
                                         } catch (e: Exception) {
                                             if (rawFile.exists()) rawFile.delete()
-                                            isCapturing = false
-                                            cameraError = "Gagal memproses foto: ${e.localizedMessage}"
+                                            viewModel.updateDrafts {
+                                                it.copy(
+                                                    isCapturingPhoto = false,
+                                                    cameraError = "Gagal memproses foto: ${e.localizedMessage}"
+                                                )
+                                            }
                                         }
                                     }
                                 }
 
                                 override fun onError(exception: ImageCaptureException) {
                                     if (rawFile.exists()) rawFile.delete()
-                                    isCapturing = false
-                                    cameraError = "Gagal mengambil foto: ${exception.localizedMessage}"
+                                    viewModel.updateDrafts {
+                                        it.copy(
+                                            isCapturingPhoto = false,
+                                            cameraError = "Gagal mengambil foto: ${exception.localizedMessage}"
+                                        )
+                                    }
                                 }
                             }
                         )
                     },
-                    enabled = !isCapturing,
+                    enabled = !drafts.isCapturingPhoto,
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonRedPrimary),
                     modifier = Modifier.size(74.dp)
                 ) {
-                    if (isCapturing) {
+                    if (drafts.isCapturingPhoto) {
                         CircularProgressIndicator(
                             color = Color.White,
                             strokeWidth = 2.dp,

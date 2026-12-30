@@ -1,9 +1,9 @@
 package com.motolens.app
 
 import android.content.SharedPreferences
+import com.motolens.app.core.BaseUrlValidationResult
+import com.motolens.app.core.BaseUrlValidator
 import com.motolens.app.data.local.SessionManager
-import com.motolens.app.data.remote.BaseUrlValidationResult
-import com.motolens.app.data.remote.BaseUrlValidator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

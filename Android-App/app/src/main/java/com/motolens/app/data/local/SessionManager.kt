@@ -7,8 +7,8 @@ import androidx.security.crypto.MasterKey
 import com.google.gson.Gson
 import com.motolens.app.BuildConfig
 import com.motolens.app.data.model.UserDto
-import com.motolens.app.data.remote.BaseUrlValidationResult
-import com.motolens.app.data.remote.BaseUrlValidator
+import com.motolens.app.core.BaseUrlValidationResult
+import com.motolens.app.core.BaseUrlValidator
 
 class SessionManager internal constructor(
     private val prefs: SharedPreferences,

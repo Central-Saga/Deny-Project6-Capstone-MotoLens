@@ -20,19 +20,21 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.motolens.app.ui.theme.*
-import com.motolens.app.ui.viewmodel.MotoLensUiState
+import com.motolens.app.ui.viewmodel.MotoLensViewModel
+import com.motolens.app.ui.viewmodel.ScreenDraftsUiState
 
 @Composable
 fun LoginScreen(
-    uiState: MotoLensUiState,
+    viewModel: MotoLensViewModel,
     onLogin: (String, String) -> Unit,
     onNavigateToRegister: () -> Unit,
     onOpenServerDialog: () -> Unit
 ) {
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var passwordVisible by remember { mutableStateOf(false) }
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val draftsState by viewModel.draftsState.collectAsStateWithLifecycle()
+    val drafts = (draftsState as ScreenDraftsUiState.Active).drafts
 
     Column(
         modifier = Modifier
@@ -42,7 +44,6 @@ fun LoginScreen(
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Dark Carbon Brand Header Card
         Surface(
             color = CarbonBlack,
             contentColor = Color.White,
@@ -107,7 +108,6 @@ fun LoginScreen(
             }
         }
 
-        // One-Click Capstone Demo Login Card (PRD Bab 11.5 & Bab 14.2)
         Card(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = CardSurfaceWhite),
@@ -126,8 +126,9 @@ fun LoginScreen(
                 )
                 Button(
                     onClick = {
-                        email = "user@motolens.id"
-                        password = "Password123!"
+                        viewModel.updateDrafts {
+                            it.copy(loginEmail = "user@motolens.id", loginPassword = "Password123!")
+                        }
                         onLogin("user@motolens.id", "Password123!")
                     },
                     enabled = !uiState.isLoading,
@@ -142,7 +143,6 @@ fun LoginScreen(
             }
         }
 
-        // Manual Login Form
         Card(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = CardSurfaceWhite),
@@ -160,8 +160,8 @@ fun LoginScreen(
                 )
 
                 OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
+                    value = drafts.loginEmail,
+                    onValueChange = { next -> viewModel.updateDrafts { it.copy(loginEmail = next) } },
                     label = { Text("Email") },
                     placeholder = { Text("user@motolens.id") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
@@ -170,17 +170,35 @@ fun LoginScreen(
                 )
 
                 OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
+                    value = drafts.loginPassword,
+                    onValueChange = { next -> viewModel.updateDrafts { it.copy(loginPassword = next) } },
                     label = { Text("Password") },
                     placeholder = { Text("Masukkan kata sandi") },
-                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    visualTransformation = if (drafts.loginPasswordVisible) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
+                    },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     trailingIcon = {
-                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                        IconButton(
+                            onClick = {
+                                viewModel.updateDrafts {
+                                    it.copy(loginPasswordVisible = !it.loginPasswordVisible)
+                                }
+                            }
+                        ) {
                             Icon(
-                                imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                contentDescription = if (passwordVisible) "Sembunyikan Password" else "Tampilkan Password"
+                                imageVector = if (drafts.loginPasswordVisible) {
+                                    Icons.Default.VisibilityOff
+                                } else {
+                                    Icons.Default.Visibility
+                                },
+                                contentDescription = if (drafts.loginPasswordVisible) {
+                                    "Sembunyikan Password"
+                                } else {
+                                    "Tampilkan Password"
+                                }
                             )
                         }
                     },
@@ -189,7 +207,7 @@ fun LoginScreen(
                 )
 
                 Button(
-                    onClick = { onLogin(email.trim(), password) },
+                    onClick = { onLogin(drafts.loginEmail.trim(), drafts.loginPassword) },
                     enabled = !uiState.isLoading,
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonRedPrimary),
                     shape = RoundedCornerShape(12.dp),
@@ -226,16 +244,14 @@ fun LoginScreen(
 
 @Composable
 fun RegisterScreen(
-    uiState: MotoLensUiState,
+    viewModel: MotoLensViewModel,
     onRegister: (String, String, String, String) -> Unit,
     onNavigateToLogin: () -> Unit,
     onOpenServerDialog: () -> Unit = {}
 ) {
-    var name by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var passwordVisible by remember { mutableStateOf(false) }
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val draftsState by viewModel.draftsState.collectAsStateWithLifecycle()
+    val drafts = (draftsState as ScreenDraftsUiState.Active).drafts
 
     Column(
         modifier = Modifier
@@ -289,8 +305,8 @@ fun RegisterScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
+                    value = drafts.registerName,
+                    onValueChange = { next -> viewModel.updateDrafts { it.copy(registerName = next) } },
                     label = { Text("Nama Lengkap") },
                     placeholder = { Text("Contoh: I Made Pratama") },
                     singleLine = true,
@@ -298,8 +314,8 @@ fun RegisterScreen(
                 )
 
                 OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
+                    value = drafts.registerEmail,
+                    onValueChange = { next -> viewModel.updateDrafts { it.copy(registerEmail = next) } },
                     label = { Text("Alamat Email") },
                     placeholder = { Text("Contoh: nama@email.com") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
@@ -308,8 +324,11 @@ fun RegisterScreen(
                 )
 
                 OutlinedTextField(
-                    value = phone,
-                    onValueChange = { phone = it.filter { ch -> ch.isDigit() || ch == '+' } },
+                    value = drafts.registerPhone,
+                    onValueChange = { next ->
+                        val sanitized = next.filter { ch -> ch.isDigit() || ch == '+' }
+                        viewModel.updateDrafts { it.copy(registerPhone = sanitized) }
+                    },
                     label = { Text("Nomor WhatsApp Aktif") },
                     placeholder = { Text("Contoh: 081234567890") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
@@ -318,17 +337,35 @@ fun RegisterScreen(
                 )
 
                 OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
+                    value = drafts.registerPassword,
+                    onValueChange = { next -> viewModel.updateDrafts { it.copy(registerPassword = next) } },
                     label = { Text("Password (Min. 8 Karakter)") },
                     placeholder = { Text("Minimal 8 karakter") },
-                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    visualTransformation = if (drafts.registerPasswordVisible) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
+                    },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     trailingIcon = {
-                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                        IconButton(
+                            onClick = {
+                                viewModel.updateDrafts {
+                                    it.copy(registerPasswordVisible = !it.registerPasswordVisible)
+                                }
+                            }
+                        ) {
                             Icon(
-                                imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                contentDescription = if (passwordVisible) "Sembunyikan Password" else "Tampilkan Password"
+                                imageVector = if (drafts.registerPasswordVisible) {
+                                    Icons.Default.VisibilityOff
+                                } else {
+                                    Icons.Default.Visibility
+                                },
+                                contentDescription = if (drafts.registerPasswordVisible) {
+                                    "Sembunyikan Password"
+                                } else {
+                                    "Tampilkan Password"
+                                }
                             )
                         }
                     },
@@ -337,7 +374,14 @@ fun RegisterScreen(
                 )
 
                 Button(
-                    onClick = { onRegister(name.trim(), email.trim(), password, phone.trim()) },
+                    onClick = {
+                        onRegister(
+                            drafts.registerName.trim(),
+                            drafts.registerEmail.trim(),
+                            drafts.registerPassword,
+                            drafts.registerPhone.trim()
+                        )
+                    },
                     enabled = !uiState.isLoading,
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonRedPrimary),
                     shape = RoundedCornerShape(12.dp),
