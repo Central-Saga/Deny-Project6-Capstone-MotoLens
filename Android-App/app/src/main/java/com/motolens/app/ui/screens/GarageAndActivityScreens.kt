@@ -546,9 +546,9 @@ private fun InquiryCard(
                 color = ZincTextSecondary
             )
 
-            if ((inq.offeredPrice ?: 0L) > 0L) {
+            inq.offeredPrice?.takeIf { it > 0L }?.let { offered ->
                 Text(
-                    text = "Tawaran Harga: ${Formatters.formatRupiah(inq.offeredPrice!!)}",
+                    text = "Tawaran Harga: ${Formatters.formatRupiah(offered)}",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = SemanticGoodDealText

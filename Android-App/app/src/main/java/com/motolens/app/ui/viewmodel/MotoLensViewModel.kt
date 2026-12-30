@@ -203,7 +203,8 @@ class MotoLensViewModel(
         phoneWhatsapp: String,
         onSuccess: () -> Unit = {}
     ) {
-        if (name.isBlank() || email.isBlank() || password.length < 8 || phoneWhatsapp.isBlank()) {
+        val hasMissingFields = name.isBlank() || email.isBlank() || phoneWhatsapp.isBlank()
+        if (hasMissingFields || password.length < 8) {
             _uiState.update {
                 it.copy(errorMessage = "Lengkapi seluruh data registrasi (password minimal 8 karakter).")
             }

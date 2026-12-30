@@ -307,7 +307,9 @@ fun MotorcycleDetailScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Model YOLOv8n ONNX hanya mendeteksi anomali visual bodi luar (Scratch, Dent, Accident). Sistem tidak memeriksa mesin internal, rangka tersembunyi, kelistrikan, atau dokumen STNK/BPKB. Gunakan fitur Booking Survei di bawah untuk pengecekan fisik langsung.",
+                        text = "Model YOLOv8n ONNX hanya mendeteksi anomali visual bodi luar (Scratch, Dent, Accident). " +
+                            "Sistem tidak memeriksa mesin internal, rangka tersembunyi, kelistrikan, atau dokumen STNK/BPKB. " +
+                            "Gunakan fitur Booking Survei di bawah untuk pengecekan fisik langsung.",
                         fontSize = 11.sp,
                         color = Color(0xFF78350F)
                     )
@@ -439,9 +441,9 @@ fun MotorcycleDetailScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    if (formError != null) {
+                    formError?.let { errText ->
                         Text(
-                            text = formError!!,
+                            text = errText,
                             color = CrimsonRedPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold

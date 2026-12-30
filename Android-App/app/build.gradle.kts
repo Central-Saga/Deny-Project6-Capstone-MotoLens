@@ -3,6 +3,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt.android)
+    alias(libs.plugins.ktlint)
+    alias(libs.plugins.detekt)
 }
 
 android {
@@ -55,11 +57,45 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.dependsOn("prepareRobolectricOfflineSdk")
+            it.systemProperty("robolectric.offline", "true")
+            it.systemProperty(
+                "robolectric.dependency.dir",
+                layout.buildDirectory.dir("robolectric-sdk").get().asFile.absolutePath
+            )
+        }
     }
+}
+
+val robolectricSdk33Deps by configurations.creating
+val robolectricSdk35Deps by configurations.creating
+
+val prepareRobolectricOfflineSdk by tasks.registering(Sync::class) {
+    from(robolectricSdk33Deps)
+    from(robolectricSdk35Deps)
+    into(layout.buildDirectory.dir("robolectric-sdk"))
 }
 
 kotlin {
     jvmToolchain(17)
+    compilerOptions {
+        allWarningsAsErrors.set(true)
+    }
+}
+
+ktlint {
+    android.set(true)
+    filter {
+        exclude { it.file.path.contains("generated") }
+        exclude { it.file.path.contains("build") }
+    }
+}
+
+detekt {
+    buildUponDefaultConfig = true
+    allRules = false
+    config.setFrom(files("${rootProject.projectDir}/config/detekt/detekt.yml"))
 }
 
 val syncMlAssets by tasks.registering(Copy::class) {
@@ -124,4 +160,6 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
+    robolectricSdk33Deps(libs.robolectric.android.all.sdk33)
+    robolectricSdk35Deps(libs.robolectric.android.all.sdk35)
 }

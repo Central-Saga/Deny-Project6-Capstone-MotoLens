@@ -51,7 +51,7 @@ object BoundingBoxScaler {
                 }
                 element.isJsonObject -> {
                     val obj = element.asJsonObject
-                    if (obj.has("x1") && obj.has("y1") && obj.has("x2") && obj.has("y2")) {
+                    if (listOf("x1", "y1", "x2", "y2").all { obj.has(it) }) {
                         NormalizedBbox(
                             x1 = obj.get("x1").asFloat,
                             y1 = obj.get("y1").asFloat,

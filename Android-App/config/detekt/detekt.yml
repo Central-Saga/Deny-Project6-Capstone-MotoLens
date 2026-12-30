@@ -1,0 +1,90 @@
+build:
+  maxIssues: 0
+
+config:
+  validation: true
+  warningsAsErrors: false
+
+complexity:
+  LongMethod:
+    active: true
+    threshold: 260
+    ignoreAnnotated: ['Composable']
+  LongParameterList:
+    active: true
+    functionThreshold: 14
+    constructorThreshold: 14
+    ignoreAnnotated: ['Composable']
+  CyclomaticComplexMethod:
+    active: true
+    threshold: 30
+    ignoreAnnotated: ['Composable']
+  TooManyFunctions:
+    active: true
+    thresholdInFiles: 35
+    thresholdInClasses: 35
+    thresholdInInterfaces: 25
+    thresholdInObjects: 25
+  LargeClass:
+    active: true
+    threshold: 800
+  NestedBlockDepth:
+    active: true
+    threshold: 6
+
+exceptions:
+  TooGenericExceptionCaught:
+    active: false
+  SwallowedException:
+    active: false
+
+naming:
+  FunctionNaming:
+    active: true
+    ignoreAnnotated: ['Composable', 'Test']
+    excludes: ['**/test/**']
+  MatchingDeclarationName:
+    active: false
+  PackageNaming:
+    active: true
+  TopLevelPropertyNaming:
+    active: true
+  VariableNaming:
+    active: true
+
+performance:
+  SpreadOperator:
+    active: false
+
+style:
+  MaxLineLength:
+    active: true
+    maxLineLength: 180
+    excludeCommentStatements: true
+    excludeRawStrings: true
+  MagicNumber:
+    active: false
+  ReturnCount:
+    active: true
+    max: 10
+  DestructuringDeclarationWithTooManyEntries:
+    active: true
+    maxDestructuringEntries: 4
+  WildcardImport:
+    active: false
+  UnusedPrivateMember:
+    active: true
+    ignoreAnnotated: ['Preview']
+  ThrowsCount:
+    active: true
+    max: 5
+  LoopWithTooManyJumpStatements:
+    active: true
+    maxJumpCount: 3
+  ForbiddenComment:
+    active: true
+    comments:
+      - value: 'FIXME:'
+        reason: 'Resolve FIXME comments before merging.'
+      - value: 'STOPSHIP:'
+        reason: 'Resolve STOPSHIP comments before merging.'

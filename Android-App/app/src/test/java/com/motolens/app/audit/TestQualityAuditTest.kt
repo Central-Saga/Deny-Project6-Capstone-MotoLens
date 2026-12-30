@@ -137,4 +137,39 @@ class TestQualityAuditTest {
         assertTrue(kotlinSources.any { it.readText().contains("@HiltAndroidApp") })
         assertTrue(kotlinSources.any { it.readText().contains("@AndroidEntryPoint") })
     }
+
+    @Test
+    fun strictKotlinWarningsAsErrorsZeroDoubleBangAndLintPluginsAreEnforced() {
+        val androidRoot = resolveTestDir().canonicalFile
+            .parentFile!! // src/test
+            .parentFile!! // src
+            .parentFile!! // app
+            .parentFile!! // Android-App
+        val appGradle = File(androidRoot, "app/build.gradle.kts").readText()
+        val versionCatalog = File(androidRoot, "gradle/libs.versions.toml").readText()
+        val mainJavaDir = File(androidRoot, "app/src/main/java")
+
+        // KOT-01.08: zero !! in src/main
+        val doubleBangOffenders = mainJavaDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .filter { it.readText().contains("!!") }
+            .map { it.name }
+            .toList()
+        assertTrue("Non-null assertion (!!) found in src/main: $doubleBangOffenders", doubleBangOffenders.isEmpty())
+
+        // KOT-01.10: allWarningsAsErrors enabled
+        assertTrue("allWarningsAsErrors must be enabled", appGradle.contains("allWarningsAsErrors.set(true)"))
+
+        // KOT-01.06 & KOT-01.07: ktlint + detekt configured via version catalog & zero detekt baseline files
+        assertTrue(versionCatalog.contains("org.jlleitschuh.gradle.ktlint"))
+        assertTrue(versionCatalog.contains("io.gitlab.arturbosch.detekt"))
+        assertTrue(appGradle.contains("libs.plugins.ktlint"))
+        assertTrue(appGradle.contains("libs.plugins.detekt"))
+
+        val baselineFiles = androidRoot.walkTopDown()
+            .filter { it.isFile && it.name.contains("baseline", ignoreCase = true) && it.extension == "xml" }
+            .filter { !it.path.contains("${File.separator}build${File.separator}") }
+            .toList()
+        assertTrue("Detekt baseline files are forbidden: $baselineFiles", baselineFiles.isEmpty())
+    }
 }

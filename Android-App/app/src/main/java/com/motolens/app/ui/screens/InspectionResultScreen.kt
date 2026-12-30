@@ -378,9 +378,9 @@ fun InspectionResultScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    if (publishValidationError != null) {
+                    publishValidationError?.let { errText ->
                         Text(
-                            text = publishValidationError!!,
+                            text = errText,
                             color = CrimsonRedPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
@@ -415,7 +415,7 @@ fun InspectionResultScreen(
                                 resolvedSelection.modelName,
                                 listingTitle.trim(),
                                 description.trim().takeIf { it.isNotEmpty() },
-                                parsedPrice!!,
+                                parsedPrice,
                                 locationAddress.trim()
                             )
                         },
@@ -502,9 +502,9 @@ fun InspectionResultScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
 
-                        if (feedbackError != null) {
+                        feedbackError?.let { errText ->
                             Text(
-                                text = feedbackError!!,
+                                text = errText,
                                 color = CrimsonRedPrimary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold

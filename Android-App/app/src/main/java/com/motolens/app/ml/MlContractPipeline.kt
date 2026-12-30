@@ -55,39 +55,22 @@ object ImageInputValidator {
     const val MAX_DIMENSION_PX = 4096
     const val MAX_FILE_SIZE_BYTES = 10L * 1024L * 1024L
 
+    private fun ByteArray.matchesAt(offset: Int, vararg expected: Byte): Boolean {
+        if (size < offset + expected.size) return false
+        return expected.indices.all { idx -> this[offset + idx] == expected[idx] }
+    }
+
     fun detectFormat(magicBytes: ByteArray): String? {
-        if (magicBytes.size >= 3 &&
-            magicBytes[0] == 0xFF.toByte() &&
-            magicBytes[1] == 0xD8.toByte() &&
-            magicBytes[2] == 0xFF.toByte()
-        ) {
-            return "JPEG"
+        return when {
+            magicBytes.matchesAt(0, 0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte()) -> "JPEG"
+            magicBytes.matchesAt(
+                0,
+                0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A
+            ) -> "PNG"
+            magicBytes.matchesAt(0, 'R'.code.toByte(), 'I'.code.toByte(), 'F'.code.toByte(), 'F'.code.toByte()) &&
+                magicBytes.matchesAt(8, 'W'.code.toByte(), 'E'.code.toByte(), 'B'.code.toByte(), 'P'.code.toByte()) -> "WebP"
+            else -> null
         }
-        if (magicBytes.size >= 8 &&
-            magicBytes[0] == 0x89.toByte() &&
-            magicBytes[1] == 0x50.toByte() &&
-            magicBytes[2] == 0x4E.toByte() &&
-            magicBytes[3] == 0x47.toByte() &&
-            magicBytes[4] == 0x0D.toByte() &&
-            magicBytes[5] == 0x0A.toByte() &&
-            magicBytes[6] == 0x1A.toByte() &&
-            magicBytes[7] == 0x0A.toByte()
-        ) {
-            return "PNG"
-        }
-        if (magicBytes.size >= 12 &&
-            magicBytes[0] == 'R'.code.toByte() &&
-            magicBytes[1] == 'I'.code.toByte() &&
-            magicBytes[2] == 'F'.code.toByte() &&
-            magicBytes[3] == 'F'.code.toByte() &&
-            magicBytes[8] == 'W'.code.toByte() &&
-            magicBytes[9] == 'E'.code.toByte() &&
-            magicBytes[10] == 'B'.code.toByte() &&
-            magicBytes[11] == 'P'.code.toByte()
-        ) {
-            return "WebP"
-        }
-        return null
     }
 
     fun validateBeforeDecode(header: ImageHeaderInfo?): ImageValidationResult {
@@ -307,7 +290,7 @@ class InspectionPipelineController(
             return null
         }
 
-        val validHeader = header!!
+        val validHeader = requireNotNull(header) { "Validated image header must not be null" }
         lastRequestId = requestId
         lastHeader = validHeader
         retryCount = 0
@@ -351,14 +334,20 @@ class InspectionPipelineController(
                 }
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (e: Throwable) {
+            } catch (e: IOException) {
                 if (screenActive && token == sequence.get()) {
-                    val safeMsg = com.motolens.app.util.ErrorSanitizer.toUserMessage(e)
-                    val code = if (e is IOException) "IO_OR_RUNTIME_ERROR" else "INFERENCE_FAILED"
                     _state.value = InspectionPipelineState.Error(
                         requestId = requestId,
-                        code = code,
-                        message = safeMsg
+                        code = "IO_OR_RUNTIME_ERROR",
+                        message = com.motolens.app.util.ErrorSanitizer.toUserMessage(e)
+                    )
+                }
+            } catch (e: Throwable) {
+                if (screenActive && token == sequence.get()) {
+                    _state.value = InspectionPipelineState.Error(
+                        requestId = requestId,
+                        code = "INFERENCE_FAILED",
+                        message = com.motolens.app.util.ErrorSanitizer.toUserMessage(e)
                     )
                 }
             } finally {

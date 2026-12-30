@@ -530,7 +530,8 @@ fun HybridVehicleModelInput(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "Cocok Referensi Master (#${matched.id}): ${matched.brand} ${matched.modelName} (${matched.engineCc}cc) • Harga Standar ${Formatters.formatRupiah(matched.effectiveStandardPrice)}",
+                        text = "Cocok Referensi Master (#${matched.id}): ${matched.brand} ${matched.modelName} " +
+                            "(${matched.engineCc}cc) • Harga Standar ${Formatters.formatRupiah(matched.effectiveStandardPrice)}",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         lineHeight = 15.sp
