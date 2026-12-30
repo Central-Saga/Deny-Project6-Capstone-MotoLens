@@ -511,4 +511,49 @@ class TestQualityAuditTest {
         assertTrue("audit_AND_05_06 must exist in AuditConcurrencyAndStateTest.kt", concurrencyTestText.contains("fun audit_AND_05_06()"))
         assertTrue("AuditConcurrencyAndStateTest must not use Thread.sleep", !concurrencyTestText.contains("Thread.sleep"))
     }
+
+    @Test
+    fun leastPrivilegePermissionsZeroCleartextLiteralsAndOfflineMlIsolationAreEnforced() {
+        val androidRoot = resolveTestDir().canonicalFile
+            .parentFile!! // src/test
+            .parentFile!! // src
+            .parentFile!! // app
+            .parentFile!! // Android-App
+
+        val manifestText = File(androidRoot, "app/src/main/AndroidManifest.xml").readText()
+        assertTrue("AndroidManifest must enforce usesCleartextTraffic=\"false\"", manifestText.contains("android:usesCleartextTraffic=\"false\""))
+        assertTrue(
+            "AndroidManifest must not request ACCESS_COARSE_LOCATION",
+            !Regex("""<uses-permission\s+android:name="android\.permission\.ACCESS_COARSE_LOCATION"\s*/>""").containsMatchIn(manifestText)
+        )
+        assertTrue(
+            "AndroidManifest must not request ACCESS_FINE_LOCATION",
+            !Regex("""<uses-permission\s+android:name="android\.permission\.ACCESS_FINE_LOCATION"\s*/>""").containsMatchIn(manifestText)
+        )
+
+        val basePkgDir = File(androidRoot, "app/src/main/java/com/motolens/app")
+        val allMainKt = basePkgDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+
+        // AND-19.02: Zero cleartext http:// literals in src/main/java
+        val cleartextOffenders = allMainKt.filter { it.readText().contains("http://") }.map { it.name }
+        assertTrue("Cleartext http:// literals found in src/main/java: $cleartextOffenders", cleartextOffenders.isEmpty())
+
+        // AND-19.04: Zero network client imports outside data/ and di/
+        val networkImportRegex = Regex("""(?m)^import\s+(?:okhttp3|retrofit2|java\.net\.HttpURLConnection|java\.net\.URL)\b""")
+        val isolatedPkgs = listOf("ml", "ui", "domain", "core")
+        val networkOffenders = mutableListOf<String>()
+        for (pkg in isolatedPkgs) {
+            File(basePkgDir, pkg).walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { f ->
+                if (networkImportRegex.containsMatchIn(f.readText())) {
+                    networkOffenders.add("$pkg/${f.name}")
+                }
+            }
+        }
+        assertTrue("Network client imports found outside data/ & di/: $networkOffenders", networkOffenders.isEmpty())
+
+        // AND-19.04: Model packaging & noCompress configured in app/build.gradle.kts
+        val appGradle = File(androidRoot, "app/build.gradle.kts").readText()
+        assertTrue("syncMlAssets must be configured in app/build.gradle.kts", appGradle.contains("syncMlAssets"))
+        assertTrue("noCompress for onnx must be configured in app/build.gradle.kts", appGradle.contains("noCompress") && appGradle.contains("\"onnx\""))
+    }
 }

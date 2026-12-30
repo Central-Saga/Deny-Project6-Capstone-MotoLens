@@ -16,9 +16,9 @@ class ApiModelAndRepositoryTest {
     private val gson = Gson()
 
     @Test
-    fun `normalizeBaseUrl ensures trailing api v1 slash and http scheme`() {
+    fun `normalizeBaseUrl ensures trailing api v1 slash and https default scheme`() {
         assertEquals(
-            "http://10.0.2.2:8000/api/v1/",
+            "https://10.0.2.2:8000/api/v1/",
             Formatters.normalizeBaseUrl("10.0.2.2:8000")
         )
         assertEquals(

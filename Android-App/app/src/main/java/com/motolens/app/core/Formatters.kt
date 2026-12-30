@@ -81,15 +81,16 @@ object Formatters {
     }
 
     /**
-     * Ensures Base URL ends with `/api/v1/` and has a valid http/https scheme.
+     * Ensures Base URL ends with `/api/v1/` and has a valid scheme (defaults to HTTPS).
      */
     fun normalizeBaseUrl(rawUrl: String): String {
         var trimmed = rawUrl.trim()
         if (trimmed.isEmpty()) {
-            return "http://10.0.2.2:8000/api/v1/"
+            return BaseUrlValidator.RELEASE_DEFAULT_BASE_URL
         }
-        if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
-            trimmed = "http://$trimmed"
+        val hasScheme = Regex("^https?://", RegexOption.IGNORE_CASE).containsMatchIn(trimmed)
+        if (!hasScheme) {
+            trimmed = "https://$trimmed"
         }
         if (!trimmed.endsWith("/")) {
             trimmed += "/"
@@ -109,11 +110,10 @@ object Formatters {
         return try {
             val apiHostRegex = Regex("^(https?://[^/]+)")
             val apiOrigin = apiHostRegex.find(activeBaseUrl)?.groupValues?.get(1) ?: return mediaUrl
+            val localOriginRegex = Regex("^https?://(?:localhost|127\\.0\\.0\\.1)(?::\\d+)?")
             when {
-                mediaUrl.startsWith("http://localhost:8000") ->
-                    mediaUrl.replaceFirst("http://localhost:8000", apiOrigin)
-                mediaUrl.startsWith("http://127.0.0.1:8000") ->
-                    mediaUrl.replaceFirst("http://127.0.0.1:8000", apiOrigin)
+                localOriginRegex.containsMatchIn(mediaUrl) ->
+                    mediaUrl.replaceFirst(localOriginRegex, apiOrigin)
                 mediaUrl.startsWith("/") ->
                     "$apiOrigin$mediaUrl"
                 else -> mediaUrl
