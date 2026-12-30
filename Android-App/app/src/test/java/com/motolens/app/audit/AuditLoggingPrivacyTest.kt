@@ -99,4 +99,21 @@ class AuditLoggingPrivacyTest {
         }
         assertTrue("Release interceptor must block cleartext HTTP", blocked)
     }
+
+    @Test
+    fun appLoggerSuppressesDebugLogsInReleaseMode() {
+        ShadowLog.clear()
+        val sentinel = "MOTOLENS_LOG_SENTINEL_RELEASE_29"
+        AppLogger.v("MotoLensRel", "verbose $sentinel", isDebugBuild = false)
+        AppLogger.d("MotoLensRel", "debug $sentinel", isDebugBuild = false)
+        AppLogger.i("MotoLensRel", "info $sentinel", isDebugBuild = false)
+
+        assertTrue("Release mode must emit zero verbose/debug/info logs", ShadowLog.getLogs().isEmpty())
+
+        AppLogger.d("MotoLensDbg", "debug $sentinel content://media/99", isDebugBuild = true)
+        val debugLogs = ShadowLog.getLogs().joinToString("\n") { "${it.tag}:${it.msg}" }
+        assertTrue("Debug mode should emit redacted log entry", debugLogs.contains("MotoLensDbg"))
+        assertFalse("Sentinel must still be redacted in debug mode", debugLogs.contains(sentinel))
+        assertFalse("URI must still be redacted in debug mode", debugLogs.contains("content://media/99"))
+    }
 }

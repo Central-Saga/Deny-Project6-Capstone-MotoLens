@@ -556,4 +556,47 @@ class TestQualityAuditTest {
         assertTrue("syncMlAssets must be configured in app/build.gradle.kts", appGradle.contains("syncMlAssets"))
         assertTrue("noCompress for onnx must be configured in app/build.gradle.kts", appGradle.contains("noCompress") && appGradle.contains("\"onnx\""))
     }
+
+    @Test
+    fun releaseDebugLoggingStrippingAndPrivacyRulesAreEnforced() {
+        val androidRoot = resolveTestDir().canonicalFile
+            .parentFile!! // src/test
+            .parentFile!! // src
+            .parentFile!! // app
+            .parentFile!! // Android-App
+
+        val proguardText = File(androidRoot, "app/proguard-rules.pro").readText()
+        assertTrue(
+            "proguard-rules.pro must strip android.util.Log via -assumenosideeffects",
+            proguardText.contains("-assumenosideeffects class android.util.Log")
+        )
+        val strippedMethods = listOf("int v(...)", "int d(...)", "int i(...)", "int w(...)")
+        assertTrue(
+            "proguard-rules.pro must strip Log.v/d/i/w",
+            strippedMethods.all { proguardText.contains(it) }
+        )
+
+        val appLoggerText = File(androidRoot, "app/src/main/java/com/motolens/app/core/AppLogger.kt").readText()
+        assertTrue("AppLogger must check BuildConfig.DEBUG", appLoggerText.contains("BuildConfig.DEBUG"))
+
+        val appGradle = File(androidRoot, "app/build.gradle.kts").readText()
+        assertTrue("buildConfig must be enabled", appGradle.contains("buildConfig = true"))
+        assertTrue("release must enable isMinifyEnabled = true", appGradle.contains("isMinifyEnabled = true"))
+
+        val basePkgDir = File(androidRoot, "app/src/main/java/com/motolens/app")
+        val nonCoreMainKt = basePkgDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" && !it.path.replace('\\', '/').contains("/core/") }
+            .toList()
+
+        val directLogRegex = Regex("""\bLog\.(?:v|d|i|w|e|wtf)\(|\bprintln\s*\(|\bprintStackTrace\s*\(|System\.(?:out|err)\.""")
+        val logOffenders = nonCoreMainKt.filter { directLogRegex.containsMatchIn(it.readText()) }.map { it.name }
+        assertTrue("Direct Log/println/printStackTrace/System.out found outside core/: $logOffenders", logOffenders.isEmpty())
+
+        val allMainKt = basePkgDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        val unsafeHttpLogOffenders = allMainKt.filter {
+            val t = it.readText()
+            t.contains("HttpLoggingInterceptor.Level.BODY") || t.contains("HttpLoggingInterceptor.Level.HEADERS")
+        }.map { it.name }
+        assertTrue("HttpLoggingInterceptor BODY/HEADERS logging is forbidden: $unsafeHttpLogOffenders", unsafeHttpLogOffenders.isEmpty())
+    }
 }
