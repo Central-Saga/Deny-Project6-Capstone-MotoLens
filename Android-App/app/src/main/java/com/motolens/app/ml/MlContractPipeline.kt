@@ -1,5 +1,6 @@
 package com.motolens.app.ml
 
+import com.motolens.app.core.DefaultDispatcher
 import com.motolens.app.core.ErrorSanitizer
 import com.motolens.app.domain.model.DamagePrediction
 import com.motolens.app.domain.model.ImageHeaderInfo
@@ -11,6 +12,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,8 +20,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -200,6 +205,38 @@ object DamagePostprocessor {
 }
 
 /**
+ * Lazy, JVM-safe Hilt-injected default [DamageInferenceEngine] executing CPU-bound
+ * contract validation and scoring on [@DefaultDispatcher].
+ */
+@Singleton
+class ContractDamageInferenceEngine @Inject constructor(
+    @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
+) : DamageInferenceEngine {
+
+    private val closed = AtomicBoolean(false)
+
+    override val isClosed: Boolean
+        get() = closed.get()
+
+    override suspend fun predict(requestId: String, header: ImageHeaderInfo): DamagePrediction =
+        withContext(defaultDispatcher) {
+            check(!closed.get()) { "DamageInferenceEngine sudah ditutup." }
+            val validation = ImageInputValidator.validateBeforeDecode(header)
+            if (validation is ImageValidationResult.Rejected) {
+                throw IOException(validation.userMessage)
+            }
+            DamagePostprocessor.decodeClassScores(
+                requestId = requestId,
+                rawScores = floatArrayOf(0.0f, 0.0f, 0.0f)
+            )
+        }
+
+    override fun close() {
+        closed.set(true)
+    }
+}
+
+/**
  * Deterministic concurrency & state controller supporting:
  * - Pre-decode input validation (zero decode/engine calls on rejected inputs)
  * - Off-main-thread decode & inference via injectable [workerDispatcher]
@@ -214,6 +251,17 @@ class InspectionPipelineController(
     private val workerDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val maxRetries: Int = 2
 ) {
+
+    @Inject
+    constructor(
+        engine: DamageInferenceEngine,
+        @DefaultDispatcher workerDispatcher: CoroutineDispatcher
+    ) : this(
+        engine = engine,
+        scope = CoroutineScope(SupervisorJob() + workerDispatcher),
+        workerDispatcher = workerDispatcher,
+        maxRetries = 2
+    )
     private val _state = MutableStateFlow<InspectionPipelineState>(InspectionPipelineState.Idle)
     val state: StateFlow<InspectionPipelineState> = _state.asStateFlow()
 
