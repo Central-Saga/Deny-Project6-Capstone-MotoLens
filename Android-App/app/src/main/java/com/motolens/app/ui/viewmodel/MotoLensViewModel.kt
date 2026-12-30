@@ -1,12 +1,12 @@
 package com.motolens.app.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.motolens.app.BuildConfig
 import com.motolens.app.core.BaseUrlValidationResult
 import com.motolens.app.core.BaseUrlValidator
 import com.motolens.app.domain.model.MotorcycleInspection
+import com.motolens.app.domain.repository.InspectionMediaGateway
 import com.motolens.app.domain.repository.MotoLensGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,33 +14,37 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.io.File
 import javax.inject.Inject
 
 @HiltViewModel
 class MotoLensViewModel @Inject constructor(
-    private val repository: MotoLensGateway
+    private val repository: MotoLensGateway,
+    private val mediaGateway: InspectionMediaGateway
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow<MotoLensUiState>(
-        MotoLensUiState.Ready(
-            MotoLensAppData(
-                activeBaseUrl = repository.getActiveBaseUrl(),
-                currentUser = repository.getSavedUser(),
-                isAuthenticated = repository.isLoggedIn()
-            )
-        )
-    )
+    private val _uiState = MutableStateFlow<MotoLensUiState>(MotoLensUiState.Ready())
     val uiState: StateFlow<MotoLensUiState> = _uiState.asStateFlow()
 
     private val _draftsState = MutableStateFlow<ScreenDraftsUiState>(ScreenDraftsUiState.Active())
     val draftsState: StateFlow<ScreenDraftsUiState> = _draftsState.asStateFlow()
 
     init {
-        loadReferenceModels()
-        loadCatalog()
-        if (repository.isLoggedIn()) {
-            refreshGarageAndActivity()
+        viewModelScope.launch {
+            val activeUrl = repository.getActiveBaseUrl()
+            val savedUser = repository.getSavedUser()
+            val loggedIn = repository.isLoggedIn()
+            updateAppData {
+                it.copy(
+                    activeBaseUrl = activeUrl,
+                    currentUser = savedUser,
+                    isAuthenticated = loggedIn
+                )
+            }
+            loadReferenceModels()
+            loadCatalog()
+            if (loggedIn) {
+                refreshGarageAndActivity()
+            }
         }
     }
 
@@ -96,22 +100,24 @@ class MotoLensViewModel @Inject constructor(
     // =========================================================================
 
     fun saveServerBaseUrl(newUrl: String) {
-        when (val result = repository.updateBaseUrl(newUrl)) {
-            is BaseUrlValidationResult.Invalid -> {
-                updateAppData(errorMessageOverride = result.reason) {
-                    it.copy(healthCheckMessage = result.reason)
+        viewModelScope.launch {
+            when (val result = repository.updateBaseUrl(newUrl)) {
+                is BaseUrlValidationResult.Invalid -> {
+                    updateAppData(errorMessageOverride = result.reason) {
+                        it.copy(healthCheckMessage = result.reason)
+                    }
                 }
-            }
-            is BaseUrlValidationResult.Valid -> {
-                val normalized = repository.getActiveBaseUrl()
-                updateAppData(clearError = true) {
-                    it.copy(
-                        activeBaseUrl = normalized,
-                        successMessage = "Base URL diperbarui ke: $normalized"
-                    )
+                is BaseUrlValidationResult.Valid -> {
+                    val normalized = repository.getActiveBaseUrl()
+                    updateAppData(clearError = true) {
+                        it.copy(
+                            activeBaseUrl = normalized,
+                            successMessage = "Base URL diperbarui ke: $normalized"
+                        )
+                    }
+                    loadReferenceModels()
+                    loadCatalog()
                 }
-                loadReferenceModels()
-                loadCatalog()
             }
         }
     }
@@ -352,19 +358,35 @@ class MotoLensViewModel @Inject constructor(
     // 4. CAMERAX CAPTURE, YOLOv8 ONNX INSPECTION & PUBLISH LISTING
     // =========================================================================
 
-    fun onCameraPhotoCaptured(
-        photoFile: File,
+    fun onCameraPhotoBytesCaptured(
+        rawJpegBytes: ByteArray,
         latitude: Double? = null,
         longitude: Double? = null,
-        accuracyM: Float? = null
+        accuracyM: Float? = null,
+        onSaved: () -> Unit = {}
     ) {
-        updateAppData(clearError = true) {
-            it.copy(
-                capturedPhotoFile = photoFile,
-                capturedLatitude = latitude,
-                capturedLongitude = longitude,
-                capturedAccuracyM = accuracyM
-            )
+        viewModelScope.launch {
+            mediaGateway.saveAndCompressCapturedJpeg(rawJpegBytes)
+                .onSuccess { photoRef ->
+                    updateDrafts { it.copy(isCapturingPhoto = false, cameraError = null) }
+                    updateAppData(clearError = true) {
+                        it.copy(
+                            capturedPhoto = photoRef,
+                            capturedLatitude = latitude,
+                            capturedLongitude = longitude,
+                            capturedAccuracyM = accuracyM
+                        )
+                    }
+                    onSaved()
+                }
+                .onFailure { err ->
+                    updateDrafts {
+                        it.copy(
+                            isCapturingPhoto = false,
+                            cameraError = "Gagal memproses foto: ${err.localizedMessage}"
+                        )
+                    }
+                }
         }
     }
 
@@ -378,8 +400,8 @@ class MotoLensViewModel @Inject constructor(
         sellerPrice: Long?,
         onSuccess: (MotorcycleInspection) -> Unit
     ) {
-        val photoFile = _uiState.value.capturedPhotoFile
-        if (photoFile == null || !photoFile.exists()) {
+        val photoRef = _uiState.value.capturedPhoto
+        if (photoRef == null || !photoRef.isValid) {
             updateAppData(
                 errorMessageOverride = "Foto kamera belum tersedia. Silakan ambil foto melalui CameraX."
             ) { it }
@@ -406,7 +428,7 @@ class MotoLensViewModel @Inject constructor(
         }
         viewModelScope.launch {
             repository.inspectFromCameraX(
-                photoFile = photoFile,
+                photoPath = photoRef.storagePath,
                 motorcycleModelId = motorcycleModelId,
                 brand = cleanBrand.takeIf { it.isNotEmpty() },
                 modelName = cleanModel.takeIf { it.isNotEmpty() },
@@ -502,7 +524,7 @@ class MotoLensViewModel @Inject constructor(
                 updateAppData(clearError = true) {
                     it.copy(
                         isPublishing = false,
-                        capturedPhotoFile = null,
+                        capturedPhoto = null,
                         capturedLatitude = null,
                         capturedLongitude = null,
                         capturedAccuracyM = null,
@@ -530,8 +552,8 @@ class MotoLensViewModel @Inject constructor(
     // =========================================================================
 
     fun refreshGarageAndActivity() {
-        if (!repository.isLoggedIn()) return
         viewModelScope.launch {
+            if (!repository.isLoggedIn()) return@launch
             repository.getMyMotorcycles().onSuccess { list ->
                 updateAppData { it.copy(myMotorcycles = list) }
             }
@@ -640,13 +662,6 @@ class MotoLensViewModel @Inject constructor(
             repository.markAllNotificationsRead().onSuccess {
                 refreshGarageAndActivity()
             }
-        }
-    }
-
-    class Factory(private val repository: MotoLensGateway) : ViewModelProvider.Factory {
-        @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return MotoLensViewModel(repository) as T
         }
     }
 }

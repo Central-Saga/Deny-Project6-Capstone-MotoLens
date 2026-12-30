@@ -1,6 +1,7 @@
 package com.motolens.app.domain.repository
 
 import com.motolens.app.core.BaseUrlValidationResult
+import com.motolens.app.domain.model.CapturedPhotoRef
 import com.motolens.app.domain.model.DamagePrediction
 import com.motolens.app.domain.model.HealthCheckData
 import com.motolens.app.domain.model.ImageHeaderInfo
@@ -13,16 +14,16 @@ import com.motolens.app.domain.model.NotificationItem
 import com.motolens.app.domain.model.StoreReadResult
 import com.motolens.app.domain.model.StoredInspectionRecord
 import com.motolens.app.domain.model.UserProfile
-import java.io.File
 
 /**
  * Domain repository gateway implemented by `data/repository/MotoLensRepository`.
+ * All methods are main-safe (`suspend`).
  */
 interface MotoLensGateway {
-    fun getActiveBaseUrl(): String
-    fun updateBaseUrl(url: String): BaseUrlValidationResult
-    fun getSavedUser(): UserProfile?
-    fun isLoggedIn(): Boolean
+    suspend fun getActiveBaseUrl(): String
+    suspend fun updateBaseUrl(url: String): BaseUrlValidationResult
+    suspend fun getSavedUser(): UserProfile?
+    suspend fun isLoggedIn(): Boolean
     suspend fun checkServerHealthAt(candidateUrl: String): Result<HealthCheckData>
     suspend fun login(email: String, password: String): Result<UserProfile>
     suspend fun register(name: String, email: String, password: String, phoneWhatsapp: String): Result<UserProfile>
@@ -38,7 +39,7 @@ interface MotoLensGateway {
     suspend fun getMotorcycleDetail(id: Int): Result<MotorcycleDetail>
     suspend fun getMyMotorcycles(): Result<List<MotorcycleListItem>>
     suspend fun inspectFromCameraX(
-        photoFile: File,
+        photoPath: String,
         motorcycleModelId: Int?,
         brand: String? = null,
         modelName: String? = null,
@@ -77,6 +78,13 @@ interface MotoLensGateway {
     suspend fun cancelInquiry(inquiryId: Int): Result<InquiryItem>
     suspend fun getNotifications(): Result<Pair<List<NotificationItem>, Int>>
     suspend fun markAllNotificationsRead(): Result<Unit>
+}
+
+/**
+ * Domain gateway for local camera photo persistence & EXIF/JPEG compression.
+ */
+interface InspectionMediaGateway {
+    suspend fun saveAndCompressCapturedJpeg(rawJpegBytes: ByteArray): Result<CapturedPhotoRef>
 }
 
 interface DamageInferenceEngine : AutoCloseable {

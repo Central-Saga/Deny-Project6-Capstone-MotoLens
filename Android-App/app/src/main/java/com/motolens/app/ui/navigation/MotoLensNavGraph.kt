@@ -249,10 +249,11 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
                             navigateTopLevelTab(Routes.CATALOG)
                         }
                     },
-                    onPhotoCaptured = { file, lat, lng, acc ->
-                        viewModel.onCameraPhotoCaptured(file, lat, lng, acc)
-                        navController.navigate(Routes.INSPECTION_FORM) {
-                            launchSingleTop = true
+                    onPhotoBytesCaptured = { rawBytes, lat, lng, acc ->
+                        viewModel.onCameraPhotoBytesCaptured(rawBytes, lat, lng, acc) {
+                            navController.navigate(Routes.INSPECTION_FORM) {
+                                launchSingleTop = true
+                            }
                         }
                     }
                 )

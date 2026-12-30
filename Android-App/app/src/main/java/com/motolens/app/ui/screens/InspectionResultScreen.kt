@@ -158,7 +158,7 @@ fun InspectionResultScreen(
             MotorcycleModelMatcher.resolveSelection(models, drafts.resultBrand, drafts.resultModel)
         }
 
-        val imageModel = uiState.capturedPhotoFile
+        val imageModel = uiState.capturedPhoto?.storagePath
             ?: Formatters.resolveMediaUrl(
                 inspection.rawImageUrl
                     ?: inspection.rawPhotoUrl

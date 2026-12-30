@@ -290,4 +290,87 @@ class TestQualityAuditTest {
         assertEquals("Raw collectAsState() must be 0", 0, rawCollectCount)
         assertTrue("collectAsStateWithLifecycle() must be used", lifecycleCollectCount >= 1)
     }
+
+    @Test
+    fun repositoryInjectionMainSafetyAndZeroStorageImportsInUiAreEnforced() {
+        val androidRoot = resolveTestDir().canonicalFile
+            .parentFile!! // src/test
+            .parentFile!! // src
+            .parentFile!! // app
+            .parentFile!! // Android-App
+
+        val basePkgDir = File(androidRoot, "app/src/main/java/com/motolens/app")
+        val uiDir = File(basePkgDir, "ui")
+        val uiFiles = uiDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+
+        // AND-03.01 & AND-03.04: Zero direct IO/File/Storage/DTO imports in ui/
+        val forbiddenUiImportPattern = listOf(
+            """java\.io\.File\w*""",
+            """java\.nio\.file\..*""",
+            """android\.content\.SharedPreferences""",
+            """androidx\.datastore\..*""",
+            """androidx\.room\..*""",
+            """android\.database\.sqlite\..*""",
+            """retrofit2\..*""",
+            """okhttp3\..*""",
+            """com\.motolens\.app\.(?:data|ml)\..*""",
+            """.*\.\w+Dto"""
+        ).joinToString("|")
+        val forbiddenUiImportRegex = Regex("""(?m)^import\s+(?:$forbiddenUiImportPattern)$""")
+        val forbiddenStorageTokens = listOf("cacheDir", "filesDir", "openInputStream")
+        val uiIoOffenders = mutableListOf<String>()
+        for (file in uiFiles) {
+            val content = file.readText()
+            val hasForbiddenToken = forbiddenStorageTokens.any { content.contains(it) }
+            if (forbiddenUiImportRegex.containsMatchIn(content) || hasForbiddenToken) {
+                uiIoOffenders.add(file.name)
+            }
+        }
+        assertTrue("Direct IO/File/Storage/DTO usage found in ui/: $uiIoOffenders", uiIoOffenders.isEmpty())
+
+        // AND-03.03: Every *Repository class has @Inject constructor and zero manual instantiations in src/main
+        val repoDir = File(basePkgDir, "data/repository")
+        val repoFiles = repoDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        val repoClassRegex = Regex("""class\s+([A-Za-z0-9_]*Repository)\b""")
+        val injectCtorRegex = Regex("""class\s+[A-Za-z0-9_]*Repository\s+@Inject\s+constructor\s*\(""")
+        val repoNames = mutableListOf<String>()
+        val reposWithoutInject = mutableListOf<String>()
+        for (file in repoFiles) {
+            val text = file.readText()
+            for (m in repoClassRegex.findAll(text)) {
+                repoNames.add(m.groupValues[1])
+                if (!injectCtorRegex.containsMatchIn(text)) {
+                    reposWithoutInject.add(m.groupValues[1])
+                }
+            }
+        }
+        assertTrue("At least one *Repository must exist in data/repository/", repoNames.isNotEmpty())
+        assertTrue("Repositories without @Inject constructor: $reposWithoutInject", reposWithoutInject.isEmpty())
+
+        val allMainKt = basePkgDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        val manualRepoInstantiations = allMainKt.filter { f ->
+            repoNames.any { name -> Regex("""\b$name\s*\(""").containsMatchIn(f.readText()) }
+        }.map { it.name }
+        assertTrue("Manual repository instantiation found in src/main: $manualRepoInstantiations", manualRepoInstantiations.isEmpty())
+
+        // AND-03.05: Every public function in *Repository is suspend or returns Flow/StateFlow/SharedFlow; zero runBlocking in src/main
+        val publicFunRegex = Regex("""(?m)^\s{4}(?:override\s+)?(suspend\s+)?fun\s+(?:<[^>]+>\s+)?([A-Za-z0-9_]+)\s*\([^)]*\)(?:\s*:\s*([^\n={]+))?""")
+        val nonMainSafeFuncs = mutableListOf<String>()
+        for (file in repoFiles) {
+            val text = file.readText()
+            for (m in publicFunRegex.findAll(text)) {
+                val isSuspend = m.groupValues[1].isNotBlank()
+                val fnName = m.groupValues[2]
+                val retType = m.groupValues[3]
+                val returnsFlow = retType.contains("Flow<")
+                if (!isSuspend && !returnsFlow) {
+                    nonMainSafeFuncs.add("${file.name}:$fnName")
+                }
+            }
+        }
+        assertTrue("Non-main-safe public repository functions found: $nonMainSafeFuncs", nonMainSafeFuncs.isEmpty())
+
+        val runBlockingOffenders = allMainKt.filter { Regex("""\brunBlocking\s*[({]""").containsMatchIn(it.readText()) }.map { it.name }
+        assertTrue("runBlocking is forbidden in src/main: $runBlockingOffenders", runBlockingOffenders.isEmpty())
+    }
 }

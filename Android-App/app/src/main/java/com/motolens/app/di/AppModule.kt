@@ -3,11 +3,15 @@ package com.motolens.app.di
 import android.content.Context
 import com.motolens.app.core.AppLogger
 import com.motolens.app.core.ErrorSanitizer
+import com.motolens.app.core.IoDispatcher
 import com.motolens.app.data.local.SessionManager
 import com.motolens.app.data.remote.MotoLensApiService
 import com.motolens.app.data.remote.RetrofitClient
+import com.motolens.app.data.repository.InspectionMediaRepository
 import com.motolens.app.data.repository.MotoLensRepository
+import com.motolens.app.domain.repository.InspectionMediaGateway
 import com.motolens.app.domain.repository.MotoLensGateway
+import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -18,7 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import javax.inject.Singleton
 
 /**
- * Core Hilt DI module providing lazy, JVM-safe infrastructure and gateway dependencies.
+ * Core Hilt DI module providing lazy, JVM-safe infrastructure dependencies.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -27,6 +31,11 @@ object AppModule {
     @Provides
     @Singleton
     fun provideDefaultWorkerDispatcher(): CoroutineDispatcher = Dispatchers.Default
+
+    @Provides
+    @Singleton
+    @IoDispatcher
+    fun provideIoDispatcher(): CoroutineDispatcher = Dispatchers.IO
 
     @Provides
     @Singleton
@@ -45,11 +54,20 @@ object AppModule {
     @Singleton
     fun provideMotoLensApiService(sessionManager: SessionManager): MotoLensApiService =
         RetrofitClient.createApiService(sessionManager)
+}
 
-    @Provides
+/**
+ * Hilt `@Binds` module wiring `@Inject constructor` repositories to domain gateways.
+ */
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class RepositoryBindingsModule {
+
+    @Binds
     @Singleton
-    fun provideMotoLensGateway(
-        apiService: MotoLensApiService,
-        sessionManager: SessionManager
-    ): MotoLensGateway = MotoLensRepository(apiService, sessionManager)
+    abstract fun bindMotoLensGateway(impl: MotoLensRepository): MotoLensGateway
+
+    @Binds
+    @Singleton
+    abstract fun bindInspectionMediaGateway(impl: InspectionMediaRepository): InspectionMediaGateway
 }
