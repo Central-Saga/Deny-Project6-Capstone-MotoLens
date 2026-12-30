@@ -438,4 +438,57 @@ class TestQualityAuditTest {
         val missingInject = serviceFiles.filterNot { it.readText().contains("@Inject") }.map { it.name }
         assertTrue("Service files in data/ or ml/ missing @Inject: $missingInject", missingInject.isEmpty())
     }
+
+    @Test
+    fun structuredConcurrencyZeroUnownedScopesAndCancellationRethrowAreEnforced() {
+        val androidRoot = resolveTestDir().canonicalFile
+            .parentFile!! // src/test
+            .parentFile!! // src
+            .parentFile!! // app
+            .parentFile!! // Android-App
+
+        val basePkgDir = File(androidRoot, "app/src/main/java/com/motolens/app")
+        val allMainKt = basePkgDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+
+        // Zero GlobalScope, runBlocking, Thread.sleep in src/main
+        val globalScopeHits = allMainKt.filter { it.readText().contains("GlobalScope") }.map { it.name }
+        val runBlockingHits = allMainKt.filter { Regex("""\brunBlocking\s*[({]""").containsMatchIn(it.readText()) }.map { it.name }
+        val threadSleepHits = allMainKt.filter { it.readText().contains("Thread.sleep") }.map { it.name }
+        assertTrue("GlobalScope is forbidden in src/main: $globalScopeHits", globalScopeHits.isEmpty())
+        assertTrue("runBlocking is forbidden in src/main: $runBlockingHits", runBlockingHits.isEmpty())
+        assertTrue("Thread.sleep is forbidden in src/main: $threadSleepHits", threadSleepHits.isEmpty())
+
+        // Zero runCatching in suspend files
+        val suspendFiles = allMainKt.filter { it.readText().contains("suspend fun") }
+        val runCatchingHits = suspendFiles.filter { Regex("""\brunCatching\s*\{""").containsMatchIn(it.readText()) }.map { it.name }
+        assertTrue("runCatching in suspend files swallows CancellationException: $runCatchingHits", runCatchingHits.isEmpty())
+
+        // AND-05.03: Every catch(Exception|Throwable) inside a suspend function body must be preceded by catch(CancellationException)
+        val suspendRepoAndMlFiles = listOf(
+            File(basePkgDir, "data/repository/MotoLensRepository.kt"),
+            File(basePkgDir, "data/repository/InspectionMediaRepository.kt"),
+            File(basePkgDir, "ml/MlContractPipeline.kt")
+        )
+        val catchExceptionRegex = Regex("""\}\s*catch\s*\([^)]*:\s*(?:Exception|Throwable)\s*\)\s*\{""")
+        val swallowingOffenders = mutableListOf<String>()
+        for (file in suspendRepoAndMlFiles) {
+            val lines = file.readLines()
+            var inSuspend = false
+            for (idx in lines.indices) {
+                val line = lines[idx]
+                if (line.contains("suspend fun ") || line.contains("scope.launch")) {
+                    inSuspend = true
+                } else if (Regex("""^\s{4}(?:internal\s+|private\s+|public\s+)?fun\s+""").containsMatchIn(line)) {
+                    inSuspend = false
+                }
+                if (inSuspend && catchExceptionRegex.containsMatchIn(line)) {
+                    val window = lines.subList(maxOf(0, idx - 15), idx).joinToString("\n")
+                    if (!window.contains("CancellationException")) {
+                        swallowingOffenders.add("${file.name}:${idx + 1}")
+                    }
+                }
+            }
+        }
+        assertTrue("Catch blocks swallowing CancellationException: $swallowingOffenders", swallowingOffenders.isEmpty())
+    }
 }

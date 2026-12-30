@@ -6,6 +6,7 @@ import com.motolens.app.core.IoDispatcher
 import com.motolens.app.domain.model.CapturedPhotoRef
 import com.motolens.app.domain.repository.InspectionMediaGateway
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -41,6 +42,8 @@ class InspectionMediaRepository @Inject constructor(
                         sizeBytes = compressed.length()
                     )
                 )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Result.failure(e)
             } finally {

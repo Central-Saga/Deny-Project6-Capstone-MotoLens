@@ -28,6 +28,7 @@ import com.motolens.app.domain.model.MotorcycleModelRef
 import com.motolens.app.domain.model.NotificationItem
 import com.motolens.app.domain.model.UserProfile
 import com.motolens.app.domain.repository.MotoLensGateway
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -109,6 +110,8 @@ class MotoLensRepository @Inject constructor(
                         Result.failure(Exception("HTTP ${resp.code}: ${resp.message.ifBlank { "Server tidak merespons" }}"))
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Result.failure(Exception(e.localizedMessage ?: "Tidak dapat terhubung ke server."))
             }
@@ -151,6 +154,8 @@ class MotoLensRepository @Inject constructor(
         withContext(ioDispatcher) {
             try {
                 apiService.logout()
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 // Always clear local token even if server is unreachable
             } finally {
@@ -350,6 +355,8 @@ class MotoLensRepository @Inject constructor(
             } else {
                 Result.failure(Exception(parseErrorMessage(response)))
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(Exception("Gagal memuat notifikasi: ${e.localizedMessage ?: "Jaringan bermasalah"}"))
         }
@@ -370,6 +377,8 @@ class MotoLensRepository @Inject constructor(
                 } else {
                     Result.failure(Exception(parseErrorMessage(response)))
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Result.failure(
                     Exception(
@@ -389,6 +398,8 @@ class MotoLensRepository @Inject constructor(
                 } else {
                     Result.failure(Exception(parseErrorMessage(response)))
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Result.failure(Exception(e.localizedMessage ?: "Koneksi gagal"))
             }
