@@ -1,0 +1,182 @@
+{
+  "schema_version": "1.2.0",
+  "dataset_id": "motolens-vehicle-damage-dataset",
+  "dataset_version": "Roboflow (insurance-slszr/car-dents-0xzs9 v3)",
+  "modality": "image",
+  "labels": [
+    "Accident",
+    "Dent",
+    "Scratch"
+  ],
+  "labels_sha256": "7af0e06391925e412a15752c94d7af4213365ff7f329a758218b2f99cf4ec1a6",
+  "num_classes": 3,
+  "total_images": 7258,
+  "total_annotations": 7777,
+  "splits": {
+    "train": 5080,
+    "validation": 1088,
+    "test": 1090,
+    "split_ratio": "70/15/15",
+    "random_seed": 42
+  },
+  "sources": [
+    {
+      "id": "roboflow_car_dents_v3",
+      "name": "Roboflow Vehicle Damage Dataset (insurance-slszr/car-dents-0xzs9 v3)",
+      "origin": "https://universe.roboflow.com/insurance-slszr/car-dents-0xzs9/dataset/3",
+      "traceability": "Diekspor dalam format YOLOv8 melalui Roboflow Universe versi 3 dan dicatat di ML/MotoLens_YOLOv8_Training.ipynb serta ML/evaluation/metrics.json.",
+      "collection_method": "Pengunduhan terprogram melalui Roboflow API resmi pada pipeline training dengan pemeriksaan integritas citra (0 file corrupt, 0 duplikat baris).",
+      "license": "CC BY 4.0 (Roboflow Universe Public Dataset)",
+      "usage_rights": "Diizinkan untuk pelatihan, validasi, dan evaluasi model Capstone MotoLens dengan atribusi sumber. Citra mentah pihak ketiga TIDAK didistribusikan ulang di repositori Git ini; hanya metadata agregat, laporan evaluasi, dan bobot terlatih yang disimpan.",
+      "version": "v3",
+      "digest_sha256": "bc85611913561a28819cdacc1509d0af5f6eb359be12a6b94abffeef97e5340b",
+      "digest_artifact": "ML/evaluation/metrics.json",
+      "classes_covered": [
+        "Accident",
+        "Dent",
+        "Scratch"
+      ]
+    },
+    {
+      "id": "motolens_synthetic_golden_v1",
+      "name": "MotoLens Deterministic Synthetic Golden Fixtures",
+      "origin": "ml-contract/golden/cases.jsonl & ml-contract/golden/inputs/*.png",
+      "traceability": "Dihasilkan secara deterministik (seed=42) oleh ML/export_golden.py untuk pengujian kontrak inferensi ONNX Runtime dan paritas Android.",
+      "collection_method": "Sintesis prosedural OpenCV/NumPy 640x640 RGB bebas PII (2 fixture per kelas untuk Accident, Dent, Scratch; total 6 kasus).",
+      "license": "First-Party Project License (MotoLens Capstone Internal & CI Verification)",
+      "usage_rights": "Hak penuh milik tim MotoLens; aman disimpan dan didistribusikan secara publik di repositori Git untuk regresi CI dan verifikasi kontrak ML.",
+      "version": "1.0.0",
+      "digest_sha256": "5e30ceabde34459ff6255d3442d2bb7ed805d4fb097059e04e00af93c1be708d",
+      "digest_artifact": "ml-contract/golden/cases.jsonl",
+      "classes_covered": [
+        "Accident",
+        "Dent",
+        "Scratch"
+      ]
+    }
+  ],
+  "acquisition_and_snapshot": {
+    "lawful_acquisition_procedure": [
+      "1. Unduh dataset sumber resmi Roboflow (insurance-slszr/car-dents-0xzs9, versi 3, format yolov8) menggunakan kredensial Roboflow API milik pengembang (tanpa menyimpan API key di Git).",
+      "2. Jalankan validasi integritas citra dan anotasi sesuai Cell 2 ML/MotoLens_YOLOv8_Training.ipynb (verifikasi decoding citra, konversi poligon ke bounding box YOLO ternormalisasi, pembuangan file rusak/duplikat).",
+      "3. Bangun split terkendali 70/15/15 (train=5.080, val=1.088, test=1.090) dengan SEED=42 pada level citra unik sebelum proses training.",
+      "4. Untuk verifikasi lokal/CI tanpa mengunduh dataset eksternal, gunakan snapshot golden terkendali di ml-contract/golden/cases.jsonl yang dapat direproduksi penuh via `python -m ML.export_golden`."
+    ],
+    "controlled_snapshot": {
+      "snapshot_path": "ml-contract/golden/cases.jsonl",
+      "snapshot_version": "1.0.0",
+      "snapshot_sha256": "5e30ceabde34459ff6255d3442d2bb7ed805d4fb097059e04e00af93c1be708d",
+      "verification_command": "python -m unittest discover -s tests -p \"test_*.py\" -v"
+    }
+  },
+  "governance_and_retention": {
+    "storage_location": "Dataset mentah Roboflow disimpan sementara pada workspace komputasi training terisolasi (tidak di-commit ke Git); snapshot golden sintetis dan metadata audit disimpan di direktori repositori `ml-contract/golden/` dan `ML/evaluation/`.",
+    "owner": {
+      "organization": "Central Saga Capstone Team",
+      "team": "MotoLens Engineering & ML Maintainers",
+      "repository": "Central-Saga/Deny-Project6-Capstone-MotoLens"
+    },
+    "retention_period": "Citra mentah pihak ketiga di lingkungan training dihapus segera setelah sesi training/ekspor selesai (retensi maksimal 30 hari di lingkungan kerja terisolasi). Snapshot golden sintetis bebas PII dan laporan agregat dipertahankan selama siklus rilis model aktif.",
+    "deletion_policy": "Hapus direktori kerja dataset sementara setelah artefak ONNX dan metrik evaluasi diverifikasi SHA-256; foto inspeksi pengguna produksi di backend mengikuti kebijakan penghapusan listing/akun dan tidak pernah digabungkan otomatis ke dataset publik tanpa izin eksplisit.",
+    "access_control": "Akses unduhan dataset sumber dibatasi melalui token Roboflow per pengembang di environment lokal; repositori publik hanya menyimpan fixture sintetis bebas PII dan statistik agregat."
+  },
+  "labeling_guidelines": {
+    "label_order_source": "ml-contract/labels.txt",
+    "per_class_guidelines": [
+      {
+        "id": 0,
+        "label": "Accident",
+        "positive_examples": [
+          "Panel bodi atau fairing kendaraan pecah parah, hancur, atau terlepas akibat benturan keras.",
+          "Deformasi struktural luas pada bagian depan/samping disertai lipatan logam atau plastik patah tajam.",
+          "Kerusakan multipanel bertumpuk dengan patahan atau celah sambungan bodi yang bergeser ekstrem."
+        ],
+        "contrastive_examples": [
+          "Penyok lokal tunggal tanpa patahan atau pergeseran struktur (masuk kelas Dent, bukan Accident).",
+          "Goresan cat permukaan tanpa kerusakan struktural (masuk kelas Scratch, bukan Accident).",
+          "Motor modifikasi bodi terbuka (naked bike) atau bayangan kontras gelap yang tampak seperti celah."
+        ],
+        "ambiguous_cases": [
+          "Panel retak memanjang tanpa deformasi besar: jika terlihat patahan struktural akibat benturan, labeli Accident; jika hanya goresan cat superficial, labeli Scratch; jika ragu, tandai konflik untuk arbitrase reviewer.",
+          "Foto terlalu dekat sehingga konteks kerusakan struktural tidak jelas: eksklusikan atau arahkan abstain pada inferensi."
+        ]
+      },
+      {
+        "id": 1,
+        "label": "Dent",
+        "positive_examples": [
+          "Cekungan atau penyok lokal yang jelas pada tangki bahan bakar, spakbor logam, atau panel samping.",
+          "Distorsi pantulan cahaya melengkung khas lekukan benturan tumpul tanpa patahnya panel.",
+          "Penyok sedang pada bodi kendaraan dengan permukaan cat masih utuh atau hanya lecet ringan di tepinya."
+        ],
+        "contrastive_examples": [
+          "Lekukan aerodinamis bawaan desain pabrikan atau kontur emboss panel motor (bukan kerusakan).",
+          "Pantulan awan, tiang, atau bayangan lingkungan pada permukaan cat mengilap tanpa deformasi fisik.",
+          "Kerusakan benturan berat hingga panel patah atau terlepas (masuk kelas Accident, bukan Dent)."
+        ],
+        "ambiguous_cases": [
+          "Penyok dangkal disertai baret cat di titik yang sama: berikan kotak terpisah untuk Dent dan Scratch bila keduanya jelas; bila penyok tidak meyakinkan dari satu sudut, tandai konflik sebelum split.",
+          "Refleksi specular ekstrem yang mengaburkan kedalaman cekungan: verifikasi ulang atau eksklusikan dari dataset bersih."
+        ]
+      },
+      {
+        "id": 2,
+        "label": "Scratch",
+        "positive_examples": [
+          "Goresan memanjang tipis hingga sedang pada lapisan pernis/cat panel bodi atau spakbor.",
+          "Baret gesekan parkiran (scuff mark) yang mengelupas cat permukaan tanpa menimbulkan penyok.",
+          "Kumpulan goresan halus berpola linier pada fairing, bodi samping, atau pelindung knalpot."
+        ],
+        "contrastive_examples": [
+          "Striping atau stiker grafis bawaan pabrik yang berbentuk garis tegas.",
+          "Bekas air hujan mengering, debu, lumpur, atau pantulan kabel/tiang lurus pada cat mengilap.",
+          "Cekungan penyok tanpa goresan permukaan (masuk kelas Dent, bukan Scratch)."
+        ],
+        "ambiguous_cases": [
+          "Goresan sangat halus (hairline) yang hampir tidak terlihat pada resolusi 640x640: jangan dianotasi bila tidak konsisten terlihat antar reviewer.",
+          "Batas antara cat terkelupas akibat baret dalam dan retakan panel: arbitrase dengan aturan bahwa patahan tembus panel masuk Accident."
+        ]
+      }
+    ],
+    "conflict_resolution": {
+      "flagging_procedure": "Setiap citra dengan anotasi bertumpuk/bertentangan antar kelas (misal Accident vs Dent atau Dent vs Scratch pada area yang sama), kotak keluar batas [0,1], atau label kelas di luar {0, 1, 2} ditandai pada tahap audit kualitas data (Cell 2 notebook).",
+      "arbitration_rule": "Terapkan aturan prioritas keparahan kerusakan (Accident > Dent > Scratch) untuk kerusakan tunggal yang meragukan, konversi poligon ke bounding box standar YOLO, dan eksklusikan sampel yang tetap tidak dapat diverifikasi secara visual.",
+      "resolved_before_final_split": true,
+      "post_resolution_summary": "Seluruh 7.258 citra dan 7.777 anotasi telah dibersihkan (0 file corrupt, 0 duplikat, seluruh class_id berada dalam {0, 1, 2}) sebelum pembekuan split train/val/test 70/15/15."
+    }
+  },
+  "image_data_rules": {
+    "single_object_definition": "Satu foto inspeksi merepresentasikan satu tampilan panel bodi luar kendaraan yang utuh dan fokus; satu objek anotasi adalah satu region bounding box kerusakan kontinu (Accident, Dent, atau Scratch) yang terpisah secara visual pada permukaan panel.",
+    "multi_object_policy": "Satu citra diperbolehkan memuat beberapa bounding box kerusakan sekaligus (rata-rata 7.777 objek pada 7.258 citra). Setiap objek dianotasi terpisah dengan kelasnya masing-masing; pada inferensi, NMS (IoU=0.45) menyaring duplikasi kotak per kelas dan sistem menghitung jumlah kerusakan per kelas hingga batas plafon penalti visual (Accident maks 20%, Dent maks 15%, Scratch maks 10%).",
+    "split_grouping": {
+      "grouping_unit": "unique_image_and_vehicle_capture_session",
+      "leakage_prevention_rules": [
+        "Pengacakan split 70/15/15 dilakukan pada level citra unik (SEED=42) sebelum augmentasi; augmentasi mosaic/flip/color hanya diterapkan secara on-the-fly di dalam split train.",
+        "Validasi dan test set tidak pernah melihat citra hasil augmentasi maupun salinan mentah dari split train.",
+        "Untuk pengumpulan foto lapangan MotoLens berikutnya, seluruh foto dari kendaraan atau sesi pemotretan (vehicle_id / session_id) yang sama wajib dikelompokkan ke satu split yang sama agar tidak terjadi leakage lintas sudut foto."
+      ],
+      "near_duplicate_policy": "Pemeriksaan file duplikat dan integritas dijalankan sebelum pembekuan split; duplikat eksak dihapus sebelum pembagian dan foto burst dari sesi yang sama dilarang terpecah antara train, validation, dan test."
+    },
+    "public_asset_safety_and_permissions": {
+      "public_assets_safe": true,
+      "permissions_status": "Sumber eksternal menggunakan dataset publik berlisensi CC BY 4.0 (tidak di-commit mentah ke repositori); seluruh citra golden yang di-commit ke repositori adalah aset sintetis prosedural buatan tim MotoLens (100% bebas klaim hak cipta pihak ketiga).",
+      "visual_privacy_sanitization": [
+        "Tidak menyertakan wajah orang yang dapat diidentifikasi pada aset publik repositori.",
+        "Tidak menyertakan pelat nomor kendaraan pribadi yang dapat dilacak pada aset publik repositori.",
+        "Tidak menyertakan metadata EXIF GPS, nama pengguna, email, nomor telepon, maupun nomor identitas (NIK) pada berkas citra atau metadata kontrak."
+      ]
+    }
+  },
+  "reproducibility": {
+    "manifest_path": "ml-contract/model_manifest.json",
+    "manifest_sha256": "f7597bd68410d1779f2ab627cb5bdcd272d0964de0c8305f0175c024c4a0357e",
+    "model_card_path": "ML/model_card.json",
+    "model_card_sha256": "6f454fcfcc4bf896399f8b89e226eeaae00e4804beab17e427fc000a8bb7db62",
+    "labels_path": "ml-contract/labels.txt",
+    "labels_sha256": "7af0e06391925e412a15752c94d7af4213365ff7f329a758218b2f99cf4ec1a6",
+    "golden_cases_path": "ml-contract/golden/cases.jsonl",
+    "golden_cases_sha256": "5e30ceabde34459ff6255d3442d2bb7ed805d4fb097059e04e00af93c1be708d",
+    "metrics_path": "ML/evaluation/metrics.json",
+    "metrics_sha256": "bc85611913561a28819cdacc1509d0af5f6eb359be12a6b94abffeef97e5340b"
+  }
+}
