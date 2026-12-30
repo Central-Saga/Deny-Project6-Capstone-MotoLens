@@ -51,7 +51,7 @@ android {
     }
 
     androidResources {
-        noCompress += listOf("tflite", "onnx")
+        noCompress += listOf("tflite", "onnx", "ort")
     }
 
     testOptions {
@@ -147,9 +147,8 @@ dependencies {
     implementation(libs.gson)
     implementation(libs.coil.compose)
 
-    // Coroutines & Location
+    // Coroutines
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.play.services.location)
 
     // Dependency Injection (Hilt + KSP)
     implementation(libs.hilt.android)

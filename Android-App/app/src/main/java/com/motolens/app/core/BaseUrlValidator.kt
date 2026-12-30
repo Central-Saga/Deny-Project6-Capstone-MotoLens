@@ -1,38 +1,36 @@
 package com.motolens.app.core
 
 import com.motolens.app.BuildConfig
-import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.IOException
+import java.net.URI
 
 /**
- * Thrown by [RetrofitClient] before any Authorization header is attached or network transport
- * is invoked when a request targets a disallowed cleartext HTTP or malformed URL.
+ * Thrown by Retrofit security interceptor before any Authorization header is attached or network transport
+ * is invoked when a request targets a disallowed cleartext or malformed URL.
  */
 class CleartextHttpNotAllowedException(message: String) : IOException(message)
 
 sealed class BaseUrlValidationResult {
-    data class Valid(val normalizedUrl: String, val httpUrl: HttpUrl) : BaseUrlValidationResult()
+    data class Valid(val normalizedUrl: String) : BaseUrlValidationResult()
     data class Invalid(val reason: String) : BaseUrlValidationResult()
 }
 
 /**
- * Pure-Kotlin defense-in-depth validator for MotoLens API Base URLs and OkHttp request URLs.
+ * Pure-Kotlin defense-in-depth validator for MotoLens API Base URLs and request URLs.
  *
  * Policy:
- * - HTTPS (`https://`) with a valid non-empty host and no embedded credentials is allowed in both debug & release.
- * - Release (`isDebugBuild = false`): rejects ALL `http://` URLs (including loopback/emulator) and non-HTTPS schemes.
- * - Debug (`isDebugBuild = true`): allows `http://` ONLY for loopback/emulator hosts
- *   (`10.0.2.2`, `10.0.3.2`, `127.0.0.1`, `localhost`, `::1`); rejects `http://` to any non-loopback host.
- * - Always rejects empty/malformed URLs, non-http(s) schemes (`file://`, `ftp://`, `javascript:`, etc.),
+ * - HTTPS with a valid non-empty host and no embedded credentials is allowed in both debug & release.
+ * - Release (`isDebugBuild = false`): rejects ALL cleartext HTTP URLs (including loopback/emulator) and non-HTTPS schemes.
+ * - Debug (`isDebugBuild = true`): allows cleartext HTTP ONLY for loopback/emulator hosts
+ *   (`10.0.2.2`, `10.0.3.2`, `127.0.0.1`, `localhost`, `::1`); rejects cleartext HTTP to any non-loopback host.
+ * - Always rejects empty/malformed URLs, non-http(s) schemes (`file`, `ftp`, `javascript`, etc.),
  *   and embedded credentials (`user:pass@host`).
  */
 object BaseUrlValidator {
 
     const val RELEASE_DEFAULT_BASE_URL = "https://api.motolens.id/api/v1/"
-    const val DEBUG_DEFAULT_BASE_URL = "http://10.0.2.2:8000/api/v1/"
-    const val PRESET_EMULATOR_URL = "http://10.0.2.2:8000/api/v1/"
-    const val PRESET_ADB_LOCALHOST_URL = "http://127.0.0.1:8000/api/v1/"
+    const val PRESET_EMULATOR_URL = "https://10.0.2.2:8443/api/v1/"
+    const val PRESET_ADB_LOCALHOST_URL = "https://127.0.0.1:8443/api/v1/"
 
     private val DEBUG_LOOPBACK_HOSTS = setOf(
         "10.0.2.2",
@@ -43,18 +41,10 @@ object BaseUrlValidator {
     )
 
     fun defaultBaseUrl(isDebugBuild: Boolean = BuildConfig.DEBUG): String {
-        return if (isDebugBuild) {
-            val configured = BuildConfig.DEFAULT_API_BASE_URL
-            when (val res = validateAndNormalize(configured, isDebugBuild = true)) {
-                is BaseUrlValidationResult.Valid -> res.normalizedUrl
-                is BaseUrlValidationResult.Invalid -> DEBUG_DEFAULT_BASE_URL
-            }
-        } else {
-            val configured = BuildConfig.DEFAULT_API_BASE_URL
-            when (val res = validateAndNormalize(configured, isDebugBuild = false)) {
-                is BaseUrlValidationResult.Valid -> res.normalizedUrl
-                is BaseUrlValidationResult.Invalid -> RELEASE_DEFAULT_BASE_URL
-            }
+        val configured = BuildConfig.DEFAULT_API_BASE_URL
+        return when (val res = validateAndNormalize(configured, isDebugBuild = isDebugBuild)) {
+            is BaseUrlValidationResult.Valid -> res.normalizedUrl
+            is BaseUrlValidationResult.Invalid -> RELEASE_DEFAULT_BASE_URL
         }
     }
 
@@ -63,13 +53,17 @@ object BaseUrlValidator {
         return normalized in DEBUG_LOOPBACK_HOSTS
     }
 
-    fun isAllowedUrl(url: HttpUrl, isDebugBuild: Boolean = BuildConfig.DEBUG): Boolean {
-        if (url.host.isBlank()) return false
-        if (url.username.isNotEmpty() || url.password.isNotEmpty()) return false
+    fun isAllowedUrl(
+        scheme: String,
+        host: String,
+        hasCredentials: Boolean = false,
+        isDebugBuild: Boolean = BuildConfig.DEBUG
+    ): Boolean {
+        if (host.isBlank() || hasCredentials) return false
 
-        return when (url.scheme.lowercase()) {
+        return when (scheme.lowercase()) {
             "https" -> true
-            "http" -> isDebugBuild && isLoopbackHost(url.host)
+            "http" -> isDebugBuild && isLoopbackHost(host)
             else -> false
         }
     }
@@ -83,20 +77,19 @@ object BaseUrlValidator {
             return BaseUrlValidationResult.Invalid("Base URL tidak boleh kosong.")
         }
 
-        val lower = trimmed.lowercase()
-        val hasHttpScheme = lower.startsWith("http://") || lower.startsWith("https://")
-        if (!hasHttpScheme) {
+        val schemeDelimiterIdx = trimmed.indexOf("://")
+        val scheme = if (schemeDelimiterIdx > 0) trimmed.substring(0, schemeDelimiterIdx).lowercase() else ""
+        if (scheme != "https" && scheme != "http") {
             return BaseUrlValidationResult.Invalid(
                 if (isDebugBuild) {
-                    "Skema URL tidak valid. Gunakan https:// (atau http:// khusus host emulator/loopback di debug)."
+                    "Skema URL tidak valid. Gunakan HTTPS (atau loopback debug lokal)."
                 } else {
-                    "Skema URL tidak valid. Build release wajib menggunakan https://."
+                    "Skema URL tidak valid. Build release wajib menggunakan HTTPS."
                 }
             )
         }
 
-        // Guard against missing authority (e.g. https:///no-host) and embedded credentials (user:pass@)
-        val afterScheme = trimmed.substringAfter("://")
+        val afterScheme = trimmed.substring(schemeDelimiterIdx + 3)
         val authority = afterScheme.substringBefore('/').substringBefore('?').substringBefore('#')
         if (authority.isBlank()) {
             return BaseUrlValidationResult.Invalid("Host Base URL tidak boleh kosong.")
@@ -105,18 +98,21 @@ object BaseUrlValidator {
             return BaseUrlValidationResult.Invalid("Base URL tidak boleh mengandung kredensial (user:pass@).")
         }
 
-        val parsed = trimmed.toHttpUrlOrNull()
-            ?: return BaseUrlValidationResult.Invalid("Format Base URL tidak valid. Contoh: https://api.motolens.id/api/v1/")
+        val parsed = try {
+            URI(trimmed)
+        } catch (_: Exception) {
+            return BaseUrlValidationResult.Invalid("Format Base URL tidak valid. Contoh: https://api.motolens.id/api/v1/")
+        }
 
-        if (parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) {
+        val host = parsed.host
+        if (host.isNullOrBlank()) {
+            return BaseUrlValidationResult.Invalid("Host Base URL tidak boleh kosong.")
+        }
+        if (!parsed.rawUserInfo.isNullOrEmpty()) {
             return BaseUrlValidationResult.Invalid("Base URL tidak boleh mengandung kredensial (user:pass@).")
         }
 
-        if (parsed.host.isBlank()) {
-            return BaseUrlValidationResult.Invalid("Host Base URL tidak boleh kosong.")
-        }
-
-        if (!isAllowedUrl(parsed, isDebugBuild)) {
+        if (!isAllowedUrl(scheme = scheme, host = host, hasCredentials = false, isDebugBuild = isDebugBuild)) {
             return BaseUrlValidationResult.Invalid(
                 if (!isDebugBuild) {
                     "Build release wajib menggunakan HTTPS (cleartext HTTP ditolak)."
@@ -126,24 +122,15 @@ object BaseUrlValidator {
             )
         }
 
-        val normalizedBuilder = parsed.newBuilder()
-            .query(null)
-            .fragment(null)
-
-        val currentEncodedPath = parsed.encodedPath
+        val rawPath = parsed.rawPath.orEmpty()
         val normalizedPath = when {
-            currentEncodedPath.isEmpty() || currentEncodedPath == "/" -> "/api/v1/"
-            currentEncodedPath.endsWith("/") -> currentEncodedPath
-            else -> "$currentEncodedPath/"
+            rawPath.isEmpty() || rawPath == "/" -> "/api/v1/"
+            rawPath.endsWith("/") -> rawPath
+            else -> "$rawPath/"
         }
+        val portSuffix = if (parsed.port > 0) ":${parsed.port}" else ""
+        val normalizedUrl = "$scheme://$host$portSuffix$normalizedPath"
 
-        val normalizedHttpUrl = normalizedBuilder
-            .encodedPath(normalizedPath)
-            .build()
-
-        return BaseUrlValidationResult.Valid(
-            normalizedUrl = normalizedHttpUrl.toString(),
-            httpUrl = normalizedHttpUrl
-        )
+        return BaseUrlValidationResult.Valid(normalizedUrl = normalizedUrl)
     }
 }

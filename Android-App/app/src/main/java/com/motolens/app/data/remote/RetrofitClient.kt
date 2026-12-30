@@ -55,7 +55,8 @@ object RetrofitClient {
         }
 
         // Strict fail-closed gate: validate target URL BEFORE reading token or calling chain.proceed
-        if (!BaseUrlValidator.isAllowedUrl(targetUrl, isDebugBuild)) {
+        val hasCredentials = targetUrl.username.isNotEmpty() || targetUrl.password.isNotEmpty()
+        if (!BaseUrlValidator.isAllowedUrl(targetUrl.scheme, targetUrl.host, hasCredentials, isDebugBuild)) {
             throw CleartextHttpNotAllowedException(
                 "Permintaan ke ${targetUrl.scheme}://${targetUrl.host} diblokir karena melanggar kebijakan HTTPS."
             )

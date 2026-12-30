@@ -80,9 +80,6 @@ class SessionManager internal constructor(
         private const val KEY_AUTH_TOKEN = "sanctum_token"
         private const val KEY_USER_JSON = "user_profile_json"
 
-        const val PRESET_EMULATOR_URL = "http://10.0.2.2:8000/api/v1/"
-        const val PRESET_ADB_LOCALHOST_URL = "http://127.0.0.1:8000/api/v1/"
-
         private fun createSharedPreferences(context: Context): SharedPreferences {
             return try {
                 val masterKey = MasterKey.Builder(context)

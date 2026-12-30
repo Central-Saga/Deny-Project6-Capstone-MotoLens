@@ -1,8 +1,6 @@
 package com.motolens.app.ui.screens
 
 import android.Manifest
-import android.annotation.SuppressLint
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -47,7 +45,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.google.android.gms.location.LocationServices
 import com.motolens.app.ui.theme.CarbonBlack
 import com.motolens.app.ui.theme.CrimsonRedPrimary
 import com.motolens.app.ui.viewmodel.MotoLensViewModel
@@ -72,14 +69,11 @@ fun CameraInspectionScreen(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
         val camGranted = result[Manifest.permission.CAMERA] == true
-        val locGranted =
-            result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-                result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         viewModel.updateDrafts {
             it.copy(
                 permissionRequestedOnce = true,
                 hasCameraPermission = camGranted,
-                hasLocationPermission = locGranted
+                hasLocationPermission = false
             )
         }
     }
@@ -87,32 +81,11 @@ fun CameraInspectionScreen(
     LaunchedEffect(Unit) {
         val camGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
             PackageManager.PERMISSION_GRANTED
-        val locGranted =
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
-                PackageManager.PERMISSION_GRANTED ||
-                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
-                PackageManager.PERMISSION_GRANTED
         viewModel.updateDrafts {
-            it.copy(hasCameraPermission = camGranted, hasLocationPermission = locGranted)
+            it.copy(hasCameraPermission = camGranted, hasLocationPermission = false)
         }
-        if (!camGranted || !locGranted) {
-            permissionLauncher.launch(
-                arrayOf(
-                    Manifest.permission.CAMERA,
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION
-                )
-            )
-        }
-    }
-
-    LaunchedEffect(drafts.hasLocationPermission) {
-        if (drafts.hasLocationPermission) {
-            fetchLastLocationSafe(context) { lat, lng, acc ->
-                viewModel.updateDrafts {
-                    it.copy(cameraGpsLat = lat, cameraGpsLng = lng, cameraGpsAcc = acc)
-                }
-            }
+        if (!camGranted) {
+            permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA))
         }
     }
 
@@ -173,13 +146,7 @@ fun CameraInspectionScreen(
                 Spacer(modifier = Modifier.height(18.dp))
                 Button(
                     onClick = {
-                        permissionLauncher.launch(
-                            arrayOf(
-                                Manifest.permission.CAMERA,
-                                Manifest.permission.ACCESS_FINE_LOCATION,
-                                Manifest.permission.ACCESS_COARSE_LOCATION
-                            )
-                        )
+                        permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA))
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonRedPrimary)
                 ) {
@@ -458,22 +425,5 @@ fun CameraInspectionScreen(
                 )
             }
         }
-    }
-}
-
-@SuppressLint("MissingPermission")
-private fun fetchLastLocationSafe(
-    context: Context,
-    onResult: (Double?, Double?, Float?) -> Unit
-) {
-    try {
-        val client = LocationServices.getFusedLocationProviderClient(context)
-        client.lastLocation.addOnSuccessListener { loc ->
-            if (loc != null) {
-                onResult(loc.latitude, loc.longitude, loc.accuracy)
-            }
-        }
-    } catch (_: Exception) {
-        // Ignore if Google Play Services Location is unavailable on bare emulator
     }
 }
