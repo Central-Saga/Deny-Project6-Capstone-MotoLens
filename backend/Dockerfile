@@ -40,10 +40,13 @@ RUN composer install --no-interaction --no-scripts --no-autoloader --prefer-dist
 # Copy remaining application source code
 COPY . .
 
-# Generate optimized autoloader and set permissions
-RUN composer dump-autoload --optimize \
+# Generate optimized autoloader, install entrypoint with LF endings, and set permissions
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh \
+    && chmod +x /usr/local/bin/entrypoint.sh \
+    && composer dump-autoload --optimize \
     && chmod -R 777 storage bootstrap/cache
 
 EXPOSE 8000
 
-CMD ["sh", "-c", "rm -rf public/storage && php artisan storage:link && (php artisan migrate --force || true) && php artisan serve --host=0.0.0.0 --port=8000"]
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
