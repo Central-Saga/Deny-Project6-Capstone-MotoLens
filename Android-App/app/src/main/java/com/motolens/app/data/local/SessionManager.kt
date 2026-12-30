@@ -6,10 +6,14 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.google.gson.Gson
 import com.motolens.app.BuildConfig
-import com.motolens.app.data.model.UserDto
 import com.motolens.app.core.BaseUrlValidationResult
 import com.motolens.app.core.BaseUrlValidator
+import com.motolens.app.data.model.UserDto
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class SessionManager internal constructor(
     private val prefs: SharedPreferences,
     private val isDebugBuild: Boolean = BuildConfig.DEBUG
@@ -17,7 +21,8 @@ class SessionManager internal constructor(
 
     private val gson = Gson()
 
-    constructor(context: Context) : this(
+    @Inject
+    constructor(@ApplicationContext context: Context) : this(
         prefs = createSharedPreferences(context),
         isDebugBuild = BuildConfig.DEBUG
     )

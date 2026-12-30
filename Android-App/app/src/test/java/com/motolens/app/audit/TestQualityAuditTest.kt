@@ -373,4 +373,69 @@ class TestQualityAuditTest {
         val runBlockingOffenders = allMainKt.filter { Regex("""\brunBlocking\s*[({]""").containsMatchIn(it.readText()) }.map { it.name }
         assertTrue("runBlocking is forbidden in src/main: $runBlockingOffenders", runBlockingOffenders.isEmpty())
     }
+
+    @Test
+    fun hiltDiModulesInterfaceBindingsAndDispatcherQualifiersAreEnforced() {
+        val androidRoot = resolveTestDir().canonicalFile
+            .parentFile!! // src/test
+            .parentFile!! // src
+            .parentFile!! // app
+            .parentFile!! // Android-App
+
+        val basePkgDir = File(androidRoot, "app/src/main/java/com/motolens/app")
+
+        // AND-04.01: Clean MotoLensApplication with @HiltAndroidApp and zero manual wiring
+        val appText = File(basePkgDir, "MotoLensApplication.kt").readText()
+        assertTrue("MotoLensApplication must be annotated with @HiltAndroidApp", appText.contains("@HiltAndroidApp"))
+        val manualWiringPatterns = listOf("MotoLensRepository(", "SessionManager(", "RetrofitClient.create")
+        assertTrue(
+            "MotoLensApplication must have zero manual dependency wiring",
+            manualWiringPatterns.none { appText.contains(it) }
+        )
+
+        // AND-04.02 & AND-04.03: @Module + @InstallIn(SingletonComponent::class) in di/, @Binds, and all interfaces bound
+        val diText = File(basePkgDir, "di")
+            .walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .joinToString("\n") { it.readText() }
+        assertTrue("di/ must contain @Module", diText.contains("@Module"))
+        assertTrue("di/ must install modules in SingletonComponent", diText.contains("@InstallIn(SingletonComponent::class)"))
+        assertTrue("di/ must use @Binds for internal implementations", diText.contains("@Binds"))
+        assertTrue("MotoLensApiService must be bound in di/", Regex("""fun\s+\w+\([^)]*\)\s*:\s*MotoLensApiService""").containsMatchIn(diText))
+
+        val interfaceRegex = Regex("""(?m)^\s*interface\s+([A-Za-z0-9_]+)\b""")
+        val serviceInterfaces = listOf(File(basePkgDir, "domain"), File(basePkgDir, "data/remote"))
+            .flatMap { dir -> dir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList() }
+            .flatMap { f -> interfaceRegex.findAll(f.readText()).map { it.groupValues[1] }.toList() }
+        val unboundInterfaces = serviceInterfaces.filterNot { iface ->
+            Regex("""(?m)^\s*(?:abstract\s+)?fun\s+\w+\([^)]*\)\s*:\s*$iface\b""").containsMatchIn(diText)
+        }
+        assertTrue("Unbound service interfaces found: $unboundInterfaces", unboundInterfaces.isEmpty())
+
+        // AND-04.06: Both @DefaultDispatcher and @IoDispatcher qualifiers exist in core/ and are injected in ml/ and data/
+        val coreText = File(basePkgDir, "core")
+            .walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .joinToString("\n") { it.readText() }
+        assertTrue("@DefaultDispatcher qualifier must be defined in core/", coreText.contains("annotation class DefaultDispatcher"))
+        assertTrue("@IoDispatcher qualifier must be defined in core/", coreText.contains("annotation class IoDispatcher"))
+        assertTrue("di/ must provide Dispatchers.Default with @DefaultDispatcher", diText.contains("@DefaultDispatcher") && diText.contains("Dispatchers.Default"))
+        assertTrue("di/ must provide Dispatchers.IO with @IoDispatcher", diText.contains("@IoDispatcher") && diText.contains("Dispatchers.IO"))
+
+        val mlText = File(basePkgDir, "ml").walkTopDown().filter { it.isFile && it.extension == "kt" }.joinToString("\n") { it.readText() }
+        val dataText = File(basePkgDir, "data").walkTopDown().filter { it.isFile && it.extension == "kt" }.joinToString("\n") { it.readText() }
+        assertTrue("@DefaultDispatcher must be injected in ml/", mlText.contains("DefaultDispatcher"))
+        assertTrue("@IoDispatcher must be injected in data/", dataText.contains("IoDispatcher"))
+
+        // AND-04.01: All non-data service classes in data/ and ml/ use @Inject constructor
+        val serviceFiles = listOf(
+            File(basePkgDir, "data/local/SessionManager.kt"),
+            File(basePkgDir, "data/local/LocalInspectionStore.kt"),
+            File(basePkgDir, "data/repository/MotoLensRepository.kt"),
+            File(basePkgDir, "data/repository/InspectionMediaRepository.kt"),
+            File(basePkgDir, "ml/MlContractPipeline.kt")
+        )
+        val missingInject = serviceFiles.filterNot { it.readText().contains("@Inject") }.map { it.name }
+        assertTrue("Service files in data/ or ml/ missing @Inject: $missingInject", missingInject.isEmpty())
+    }
 }

@@ -1,22 +1,42 @@
 package com.motolens.app.data.local
 
+import android.content.Context
 import com.google.gson.Gson
 import com.google.gson.JsonParser
 import com.google.gson.reflect.TypeToken
+import com.motolens.app.core.IoDispatcher
 import com.motolens.app.domain.model.StoreReadResult
 import com.motolens.app.domain.model.StoredInspectionRecord
 import com.motolens.app.domain.repository.InspectionStoreContract
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import java.io.File
 import java.io.IOException
+import javax.inject.Inject
+import javax.inject.Singleton
 
 /**
  * Typed, atomic, migration-aware local inspection history store
  * used for offline durability, schema migration, and cascading artifact cleanup.
  */
-class LocalInspectionStore(
+@Singleton
+class LocalInspectionStore internal constructor(
     private val storageFile: File,
-    private val maxReadLimit: Int = 50
+    private val maxReadLimit: Int = 50,
+    @Suppress("unused") private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : InspectionStoreContract {
+
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher
+    ) : this(
+        storageFile = File(context.filesDir, DEFAULT_STORE_FILE_NAME),
+        maxReadLimit = 50,
+        ioDispatcher = ioDispatcher
+    )
+
     private val gson = Gson()
 
     override fun readAll(limit: Int): StoreReadResult<StoredInspectionRecord> {
@@ -112,6 +132,7 @@ class LocalInspectionStore(
     }
 
     companion object {
+        private const val DEFAULT_STORE_FILE_NAME = "motolens_inspection_history.json"
         private const val DEFAULT_ABSTAIN_LABEL = "NO_DAMAGE_OR_ABSTAIN"
         private const val DEFAULT_MODEL_VERSION = "optimized_v2"
     }
