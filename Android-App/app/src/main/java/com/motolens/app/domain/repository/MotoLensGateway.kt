@@ -90,6 +90,8 @@ interface InspectionMediaGateway {
 interface DamageInferenceEngine : AutoCloseable {
     val isClosed: Boolean
     suspend fun predict(requestId: String, header: ImageHeaderInfo): DamagePrediction
+    suspend fun classify(requestId: String, header: ImageHeaderInfo): DamagePrediction =
+        predict(requestId, header)
 }
 
 interface InspectionStoreContract {

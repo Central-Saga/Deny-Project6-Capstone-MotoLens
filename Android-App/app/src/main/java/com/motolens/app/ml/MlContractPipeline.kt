@@ -209,27 +209,40 @@ object DamagePostprocessor {
  * contract validation and scoring on [@DefaultDispatcher].
  */
 @Singleton
-class ContractDamageInferenceEngine @Inject constructor(
-    @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
+class ContractDamageInferenceEngine internal constructor(
+    private val defaultDispatcher: CoroutineDispatcher,
+    private val scoreRunner: (ImageHeaderInfo) -> FloatArray
 ) : DamageInferenceEngine {
+
+    @Inject
+    constructor(
+        @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
+    ) : this(
+        defaultDispatcher = defaultDispatcher,
+        scoreRunner = { floatArrayOf(0.0f, 0.0f, 0.0f) }
+    )
 
     private val closed = AtomicBoolean(false)
 
     override val isClosed: Boolean
         get() = closed.get()
 
-    override suspend fun predict(requestId: String, header: ImageHeaderInfo): DamagePrediction =
+    override suspend fun classify(requestId: String, header: ImageHeaderInfo): DamagePrediction =
         withContext(defaultDispatcher) {
             check(!closed.get()) { "DamageInferenceEngine sudah ditutup." }
             val validation = ImageInputValidator.validateBeforeDecode(header)
             if (validation is ImageValidationResult.Rejected) {
                 throw IOException(validation.userMessage)
             }
+            val rawScores = scoreRunner(header)
             DamagePostprocessor.decodeClassScores(
                 requestId = requestId,
-                rawScores = floatArrayOf(0.0f, 0.0f, 0.0f)
+                rawScores = rawScores
             )
         }
+
+    override suspend fun predict(requestId: String, header: ImageHeaderInfo): DamagePrediction =
+        classify(requestId, header)
 
     override fun close() {
         closed.set(true)
@@ -329,7 +342,7 @@ class InspectionPipelineController(
             try {
                 if (!screenActive || token != sequence.get()) return@launch
                 val prediction = withContext(workerDispatcher) {
-                    engine.predict(requestId, header)
+                    engine.classify(requestId, header)
                 }
                 if (screenActive && token == sequence.get()) {
                     _state.value = InspectionPipelineState.Result(prediction)
