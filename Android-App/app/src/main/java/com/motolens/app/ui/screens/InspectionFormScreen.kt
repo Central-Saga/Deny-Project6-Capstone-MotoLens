@@ -302,9 +302,9 @@ fun InspectionFormScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                if (validationError != null) {
+                validationError?.let { errText ->
                     Text(
-                        text = validationError!!,
+                        text = errText,
                         color = CrimsonRedPrimary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold

@@ -222,7 +222,7 @@ class AuditConcurrencyAndStateTest {
         val engine = object : DamageInferenceEngine {
             override var isClosed: Boolean = false
             override suspend fun predict(requestId: String, header: ImageHeaderInfo): DamagePrediction {
-                throw IllegalStateException("Corrupt state")
+                error("Corrupt state")
             }
             override fun close() { isClosed = true }
         }

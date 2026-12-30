@@ -118,9 +118,9 @@ fun ServerUrlDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                if (!validationError.isNullOrBlank()) {
+                validationError?.takeIf { it.isNotBlank() }?.let { errText ->
                     Text(
-                        text = validationError!!,
+                        text = errText,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = CrimsonRedPrimary

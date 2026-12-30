@@ -174,7 +174,8 @@ fun CameraInspectionScreen(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Sesuai PRD Bab 2.2 & Bab 9.4, inspeksi lapangan MotoLens hanya menggunakan kamera belakang langsung (CameraX) tanpa jalur galeri untuk menjaga integritas 'android_camera'.",
+                    text = "Sesuai PRD Bab 2.2 & Bab 9.4, inspeksi lapangan MotoLens hanya menggunakan " +
+                        "kamera belakang langsung (CameraX) tanpa jalur galeri untuk menjaga integritas 'android_camera'.",
                     color = Color(0xFFA1A1AA),
                     fontSize = 12.sp,
                     textAlign = TextAlign.Center
@@ -395,9 +396,9 @@ fun CameraInspectionScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (cameraError != null) {
+                cameraError?.let { errText ->
                     Text(
-                        text = cameraError!!,
+                        text = errText,
                         color = Color(0xFFF87171),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,

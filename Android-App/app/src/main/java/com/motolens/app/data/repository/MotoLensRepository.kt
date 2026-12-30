@@ -15,7 +15,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
-import com.motolens.app.util.Formatters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import retrofit2.Response
@@ -47,10 +46,11 @@ class MotoLensRepository(
         withContext(Dispatchers.IO) {
             try {
                 val validated = BaseUrlValidator.validateAndNormalize(candidateUrl, BuildConfig.DEBUG)
-                if (validated is BaseUrlValidationResult.Invalid) {
-                    return@withContext Result.failure(CleartextHttpNotAllowedException(validated.reason))
+                val normalized = when (validated) {
+                    is BaseUrlValidationResult.Invalid ->
+                        return@withContext Result.failure(CleartextHttpNotAllowedException(validated.reason))
+                    is BaseUrlValidationResult.Valid -> validated.normalizedUrl
                 }
-                val normalized = (validated as BaseUrlValidationResult.Valid).normalizedUrl
                 val probeClient = OkHttpClient.Builder()
                     .connectTimeout(10, TimeUnit.SECONDS)
                     .readTimeout(10, TimeUnit.SECONDS)
@@ -318,8 +318,9 @@ class MotoLensRepository(
         return try {
             val response = call()
             val body = response.body()
-            if (response.isSuccessful && body != null && body.success && body.data != null) {
-                Result.success(body.data)
+            val data = body?.takeIf { response.isSuccessful && it.success }?.data
+            if (data != null) {
+                Result.success(data)
             } else {
                 Result.failure(Exception(parseErrorMessage(response)))
             }
