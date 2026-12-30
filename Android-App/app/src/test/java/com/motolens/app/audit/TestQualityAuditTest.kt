@@ -172,4 +172,41 @@ class TestQualityAuditTest {
             .toList()
         assertTrue("Detekt baseline files are forbidden: $baselineFiles", baselineFiles.isEmpty())
     }
+
+    @Test
+    fun gradleWrapperSha256AndCleanCheckoutBuildConfigAreEnforced() {
+        val androidRoot = resolveTestDir().canonicalFile
+            .parentFile!! // src/test
+            .parentFile!! // src
+            .parentFile!! // app
+            .parentFile!! // Android-App
+
+        val wrapperPropsFile = File(androidRoot, "gradle/wrapper/gradle-wrapper.properties")
+        assertTrue("gradle-wrapper.properties must exist", wrapperPropsFile.isFile)
+        assertTrue("gradlew must exist", File(androidRoot, "gradlew").isFile)
+        assertTrue("gradlew.bat must exist", File(androidRoot, "gradlew.bat").isFile)
+        assertTrue("gradle-wrapper.jar must exist", File(androidRoot, "gradle/wrapper/gradle-wrapper.jar").isFile)
+
+        val wrapperProps = wrapperPropsFile.readText()
+        assertTrue(
+            "distributionUrl must use official HTTPS services.gradle.org",
+            Regex("""distributionUrl=https\\://services\.gradle\.org/distributions/gradle-[0-9.]+-(?:bin|all)\.zip""").containsMatchIn(wrapperProps)
+        )
+        assertTrue(
+            "distributionSha256Sum must be set to a valid 64-hex SHA-256",
+            Regex("""(?m)^distributionSha256Sum=[0-9a-f]{64}$""").containsMatchIn(wrapperProps)
+        )
+
+        val appGradle = File(androidRoot, "app/build.gradle.kts").readText()
+        val versionCatalog = File(androidRoot, "gradle/libs.versions.toml").readText()
+
+        val minSdkMatch = Regex("""minSdk\s*=\s*(\d+)""").find(appGradle)
+        val targetSdkMatch = Regex("""targetSdk\s*=\s*(\d+)""").find(appGradle)
+        assertTrue("minSdk must be >= 24", (minSdkMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0) >= 24)
+        assertTrue("targetSdk must be >= 34", (targetSdkMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0) >= 34)
+
+        val dynamicVersionRegex = Regex("""(?:=\s*"[^"]*\+[^"]*"|latest\.release|latest\.integration)""")
+        assertTrue("Dynamic versions are forbidden in libs.versions.toml", !dynamicVersionRegex.containsMatchIn(versionCatalog))
+        assertTrue("Dynamic versions are forbidden in app/build.gradle.kts", !dynamicVersionRegex.containsMatchIn(appGradle))
+    }
 }
