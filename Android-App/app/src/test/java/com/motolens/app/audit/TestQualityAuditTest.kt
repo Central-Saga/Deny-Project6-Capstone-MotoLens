@@ -722,4 +722,55 @@ class TestQualityAuditTest {
             assertTrue("${file.name} must validate bounds before full decode", content.contains("validateBoundsBeforeDecode"))
         }
     }
+
+    @Test
+    fun backupPolicyDisablesBackupAndExcludesSensitiveStorageDomains() {
+        val androidRoot = resolveTestDir().canonicalFile
+            .parentFile!! // src/test
+            .parentFile!! // src
+            .parentFile!! // app
+            .parentFile!! // Android-App
+
+        val manifestText = File(androidRoot, "app/src/main/AndroidManifest.xml").readText()
+        assertTrue(
+            "AndroidManifest must declare android:allowBackup=\"false\"",
+            manifestText.contains("android:allowBackup=\"false\"")
+        )
+        assertTrue(
+            "AndroidManifest must declare android:fullBackupContent=\"@xml/backup_rules\"",
+            manifestText.contains("android:fullBackupContent=\"@xml/backup_rules\"")
+        )
+        assertTrue(
+            "AndroidManifest must declare android:dataExtractionRules=\"@xml/data_extraction_rules\"",
+            manifestText.contains("android:dataExtractionRules=\"@xml/data_extraction_rules\"")
+        )
+
+        val requiredDomains = listOf("sharedpref", "database", "file", "root", "external")
+
+        val backupRulesFile = File(androidRoot, "app/src/main/res/xml/backup_rules.xml")
+        assertTrue("backup_rules.xml must exist", backupRulesFile.isFile)
+        val backupRulesText = backupRulesFile.readText()
+        assertTrue("backup_rules.xml must define <full-backup-content>", backupRulesText.contains("<full-backup-content>"))
+        assertTrue("backup_rules.xml must not contain <include", !backupRulesText.contains("<include"))
+        for (domain in requiredDomains) {
+            assertTrue(
+                "backup_rules.xml must exclude domain '$domain'",
+                backupRulesText.contains("domain=\"$domain\" path=\".\"")
+            )
+        }
+
+        val extractionRulesFile = File(androidRoot, "app/src/main/res/xml/data_extraction_rules.xml")
+        assertTrue("data_extraction_rules.xml must exist", extractionRulesFile.isFile)
+        val extractionText = extractionRulesFile.readText()
+        assertTrue("data_extraction_rules.xml must define <cloud-backup>", extractionText.contains("<cloud-backup>"))
+        assertTrue("data_extraction_rules.xml must define <device-transfer>", extractionText.contains("<device-transfer>"))
+        assertTrue("data_extraction_rules.xml must not contain <include", !extractionText.contains("<include"))
+
+        val cloudBlock = extractionText.substringAfter("<cloud-backup>").substringBefore("</cloud-backup>")
+        val transferBlock = extractionText.substringAfter("<device-transfer>").substringBefore("</device-transfer>")
+        for (domain in requiredDomains) {
+            assertTrue("cloud-backup must exclude domain '$domain'", cloudBlock.contains("domain=\"$domain\" path=\".\""))
+            assertTrue("device-transfer must exclude domain '$domain'", transferBlock.contains("domain=\"$domain\" path=\".\""))
+        }
+    }
 }
