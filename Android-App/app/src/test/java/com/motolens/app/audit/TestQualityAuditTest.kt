@@ -92,4 +92,49 @@ class TestQualityAuditTest {
         }
         assertEquals(68, checkedAuditFunctions)
     }
+
+    @Test
+    fun modernKotlinToolchainHiltKspAndZeroLegacyFilesAreEnforced() {
+        val androidRoot = resolveTestDir().canonicalFile
+            .parentFile!! // src/test
+            .parentFile!! // src
+            .parentFile!! // app
+            .parentFile!! // Android-App
+        val appGradle = File(androidRoot, "app/build.gradle.kts").readText()
+        val versionCatalog = File(androidRoot, "gradle/libs.versions.toml").readText()
+        val mainSrc = File(androidRoot, "app/src/main")
+
+        // KOT-01.04: jvmToolchain(17) or (21), Kotlin >= 2.0, AGP >= 8.5, 0 Java / Groovy / XML layout
+        assertTrue(
+            "app/build.gradle.kts must declare jvmToolchain(17) or jvmToolchain(21)",
+            Regex("""jvmToolchain\(\s*(17|21)\s*\)""").containsMatchIn(appGradle)
+        )
+        assertTrue(versionCatalog.contains("com.google.dagger.hilt.android"))
+        assertTrue(versionCatalog.contains("com.google.devtools.ksp"))
+        assertTrue(appGradle.contains("libs.plugins.hilt.android"))
+        assertTrue(appGradle.contains("libs.plugins.ksp"))
+        assertTrue(appGradle.contains("ksp(libs.hilt.compiler)"))
+        assertTrue("kapt must never be used", !appGradle.contains("kapt"))
+
+        val javaFiles = mainSrc.walkTopDown().filter { it.isFile && it.extension == "java" }.toList()
+        assertTrue("Legacy Java files found: $javaFiles", javaFiles.isEmpty())
+
+        val groovyGradleFiles = androidRoot.walkTopDown()
+            .filter { it.isFile && it.extension == "gradle" && !it.path.contains("${File.separator}build${File.separator}") }
+            .toList()
+        assertTrue("Legacy Groovy .gradle files found: $groovyGradleFiles", groovyGradleFiles.isEmpty())
+
+        val layoutDir = File(mainSrc, "res/layout")
+        val xmlLayouts = if (layoutDir.isDirectory) {
+            layoutDir.walkTopDown().filter { it.isFile && it.extension == "xml" }.toList()
+        } else {
+            emptyList()
+        }
+        assertTrue("Legacy XML layouts found: $xmlLayouts", xmlLayouts.isEmpty())
+
+        // KOT-01.11: real Hilt wiring (@HiltAndroidApp + @AndroidEntryPoint)
+        val kotlinSources = File(mainSrc, "java").walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        assertTrue(kotlinSources.any { it.readText().contains("@HiltAndroidApp") })
+        assertTrue(kotlinSources.any { it.readText().contains("@AndroidEntryPoint") })
+    }
 }
