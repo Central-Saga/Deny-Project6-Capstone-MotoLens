@@ -90,9 +90,9 @@ return [
     ],
 
     'seed' => [
-        // Password akun demo WAJIB disetel eksplisit via environment (tanpa fallback default).
-        'admin_password' => env('DEMO_ADMIN_PASSWORD'),
-        'user_password' => env('DEMO_USER_PASSWORD'),
+        // Password akun demo WAJIB disetel eksplisit via environment (DEMO_*_PASSWORD atau SEED_PASSWORD; tanpa fallback hardcode).
+        'admin_password' => env('DEMO_ADMIN_PASSWORD') ?: env('SEED_PASSWORD'),
+        'user_password' => env('DEMO_USER_PASSWORD') ?: env('SEED_PASSWORD'),
 
         // Opt-in eksplisit untuk mengizinkan seeding akun demo saat APP_ENV=production (default: false).
         'allow_production_seeding' => filter_var(env('MOTOLENS_ALLOW_PRODUCTION_DEMO_SEED', false), FILTER_VALIDATE_BOOL),

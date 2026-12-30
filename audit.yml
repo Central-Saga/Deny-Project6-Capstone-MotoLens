@@ -1,5 +1,47 @@
+name: MotoLens
 project: MotoLens
 standard: Android-ML-v1.2
+audit_496_standard: "496"
+
+# Audit 496 — Web Stack & Gate G0 Manifest (Bagian 08)
+backend: backend
+frontend: frontend
+prd: docs/PRD.md
+audit_doc: docs/AUDIT.md
+env_example: .env.example
+boot_command: "docker compose up -d --build"
+
+services:
+  postgres:
+    port: 5432
+    healthcheck: "pg_isready -U postgres -d motolens"
+  redis:
+    port: 6379
+    healthcheck: "redis-cli ping"
+  backend:
+    port: 8000
+    url: "http://localhost:8000"
+    health_endpoint: "/api/v1/health"
+  frontend:
+    port: 3000
+    url: "http://localhost:3000"
+    health_endpoint: "/"
+
+auth:
+  login_endpoint: "/api/v1/auth/login"
+  me_endpoint: "/api/v1/auth/me"
+  logout_endpoint: "/api/v1/auth/logout"
+  seed_password_env: SEED_PASSWORD
+
+seed_accounts:
+  - role: admin
+    email: admin@motolens.id
+    password_env: SEED_PASSWORD
+  - role: user
+    email: user@motolens.id
+    password_env: SEED_PASSWORD
+
+# Android ML Contract & Evaluation Profile (Issues #15-#33)
 contract_dir: ml-contract
 reports_dir: reports
 model_format: onnx

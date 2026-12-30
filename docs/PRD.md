@@ -1763,3 +1763,58 @@ Integrasi model ke Laravel/Android belum boleh dinyatakan final sampai:
 - test set independen atau batasan evaluasi terdokumentasi;
 - domain dataset dan generalisasi ke foto motor diuji;
 - API key Roboflow yang terekspos sudah dirotasi.
+
+---
+
+# 20. Kriteria Penerimaan Produk (Acceptance Criteria — Audit 496)
+
+Setiap kriteria penerimaan di bawah ini memetakan kebutuhan fungsional dan non-fungsional MotoLens ke implementasi aktual pada `backend/` (Laravel REST API) dan `frontend/` (Next.js App Router).
+
+- **AC-01 (Boot Stack & Health Check):**
+  - *Given* checkout bersih repositori MotoLens dengan Docker Compose aktif,
+  - *When* perintah `docker compose up -d --build` dijalankan tanpa konfigurasi manual tambahan,
+  - *Then* seluruh service (`postgres`, `redis`, `backend`, `frontend`) mencapai status `healthy`, migrasi dan seeding berjalan otomatis secara idempoten, `GET /api/v1/health` mengembalikan HTTP `200` dengan status `database=connected` dan `cache=connected`, serta halaman utama frontend di `http://localhost:3000` merespons HTTP `200`.
+- **AC-02 (Autentikasi Sanctum — Register, Login, Me, Logout):**
+  - *Given* pengguna yang terdaftar (termasuk akun seed `admin@motolens.id` dan `user@motolens.id` dengan password dari `SEED_PASSWORD`),
+  - *When* klien mengirim kredensial valid ke `POST /api/v1/auth/login` (atau mendaftar lewat `POST /api/v1/auth/register`),
+  - *Then* backend mengembalikan HTTP `200`/`201` berisi token Bearer Sanctum dan profil pengguna beserta role-nya; token valid diterima oleh `GET /api/v1/auth/me` dan dicabut bersih saat `POST /api/v1/auth/logout`.
+- **AC-03 (RBAC & Isolasi Otorisasi Role `admin` vs `user`):**
+  - *Given* akun ber-role `user` dan akun ber-role `admin` yang terautentikasi,
+  - *When* akun `user` mengakses endpoint administratif `/api/v1/admin/*` atau mengubah listing milik pengguna lain,
+  - *Then* backend menolak dengan HTTP `403 Forbidden`, sedangkan akun `admin` dapat mengakses seluruh endpoint `/api/v1/admin/*` (`dashboard`, `motorcycles`, `reports`, `inspection-feedbacks`, `activity-logs`, `motorcycle-models`).
+- **AC-04 (Katalog Publik, Pencarian, Filter, & Komparasi Motor):**
+  - *Given* pengunjung publik (tanpa login) membuka web frontend atau memanggil API katalog,
+  - *When* pengunjung memanggil `GET /api/v1/motorcycles`, `GET /api/v1/motorcycles/{id}`, `GET /api/v1/motorcycles/compare`, atau `GET /api/v1/motorcycle-models`,
+  - *Then* API mengembalikan daftar listing publik terpaginasi dengan filter merek/harga/grade kondisi, detail motor beserta ringkasan inspeksi, dan perbandingan berdampingan antarmotor.
+- **AC-05 (Inspeksi Visual AI YOLOv8n ONNX):**
+  - *Given* pengguna terautentikasi mengunggah foto motor valid beserta data unit (model/merek, tahun, odometer, status pajak) ke `POST /api/v1/motorcycles/inspect`,
+  - *When* layanan inferensi `model_damage.onnx` dijalankan oleh backend,
+  - *Then* sistem memverifikasi SHA-256 model, mengembalikan deteksi kerusakan berbasis 3 kelas kanonik (`Accident`, `Dent`, `Scratch`), menyimpan bukti visual, serta gagal secara eksplisit (*fail-closed*) tanpa deteksi palsu jika file/inferensi tidak valid.
+- **AC-06 (Estimasi Harga Explainable & Label Harga):**
+  - *Given* hasil inspeksi visual, tahun kendaraan, jarak tempuh, dan status pajak pada suatu unit motor,
+  - *When* `PriceEstimationService` menghitung harga rekomendasi sistem,
+  - *Then* sistem menghasilkan rincian penalti deterministik (depresiasi usia, penalti odometer berlebih, penalti pajak mati, penalti visual per kelas) dalam integer Rupiah, menentukan `condition_grade`, dan melabeli harga penjual sebagai `Good Deal`, `Fair Price`, atau `Overpriced`.
+- **AC-07 (Publikasi Listing & Manajemen Garasi Pengguna):**
+  - *Given* pengguna terautentikasi yang memiliki hasil inspeksi valid,
+  - *When* pengguna menerbitkan iklan lewat `POST /api/v1/motorcycles`, melihat daftarnya di `GET /api/v1/my-motorcycles`, memperbarui lewat `PUT/PATCH /api/v1/motorcycles/{id}`, atau menghapus lewat `DELETE /api/v1/motorcycles/{id}`,
+  - *Then* perubahan tersimpan konsisten di PostgreSQL, hanya pemilik listing (atau admin) yang dapat memodifikasi/menghapus, dan listing aktif langsung tampil di katalog publik.
+- **AC-08 (Sertifikat Inspeksi & Feedback Akurasi AI):**
+  - *Given* inspeksi yang telah tercatat di sistem,
+  - *When* pengguna mengakses `GET /api/v1/inspections/{id}` atau `GET /api/v1/motorcycles/{id}/inspections` serta mengirim evaluasi akurasi lewat `POST /api/v1/inspections/{id}/feedback`,
+  - *Then* sertifikat inspeksi menampilkan metadata model, daftar temuan, dan breakdown harga yang konsisten, serta feedback tersimpan untuk ditinjau admin.
+- **AC-09 (Booking Survei Fisik / Inquiry):**
+  - *Given* pembeli terautentikasi tertarik pada listing milik penjual lain,
+  - *When* pembeli membuat permintaan survei lewat `POST /api/v1/inquiries`, melihat daftar di `GET /api/v1/inquiries`, serta penjual/pembeli memperbarui status via `PATCH /api/v1/inquiries/{id}/status` atau membatalkan via `POST /api/v1/inquiries/{id}/cancel`,
+  - *Then* status inquiry berpindah sesuai aturan kepemilikan dan notifikasi terkait tercipta otomatis bagi pihak lawan transaksi.
+- **AC-10 (Favorit, Notifikasi, & Pelaporan Listing):**
+  - *Given* pengguna terautentikasi berinteraksi dengan katalog,
+  - *When* pengguna menandai favorit (`POST /api/v1/motorcycles/{id}/favorite`, `GET /api/v1/favorites`), membaca notifikasi (`GET /api/v1/notifications`, `PATCH /api/v1/notifications/{id}/read`, `POST /api/v1/notifications/read-all`), atau melaporkan listing bermasalah (`POST /api/v1/motorcycles/{id}/reports`),
+  - *Then* seluruh state tersimpan akurat per akun dan laporan masuk ke antrean moderasi admin.
+- **AC-11 (Moderasi Admin, Audit Log, & Master Referensi Model Motor):**
+  - *Given* akun `admin` terautentikasi,
+  - *When* admin memoderasi listing (`PATCH /api/v1/admin/motorcycles/{id}/moderation`), menindaklanjuti laporan (`PATCH /api/v1/admin/reports/{id}`), meninjau feedback AI (`PATCH /api/v1/admin/inspection-feedbacks/{id}`), atau mengelola master model motor (`POST/PATCH/DELETE /api/v1/admin/motorcycle-models`),
+  - *Then* perubahan langsung berlaku pada katalog/perhitungan sistem dan tercatat di `GET /api/v1/admin/activity-logs` serta metrik `GET /api/v1/admin/dashboard`.
+- **AC-12 (Keamanan Kredensial Seeder, Rate Limiting, & Proteksi Produksi):**
+  - *Given* konfigurasi environment backend (`backend/config/motolens.php` & `UserSeeder.php`),
+  - *When* aplikasi berjalan di `APP_ENV=production` tanpa opt-in eksplisit atau diberi password kosong/default lama,
+  - *Then* seeder akun demo menolak secara *fail-closed* tanpa membuat akun demo default, endpoint sensitif (`auth`, `inspect`) terlindungi rate limiter, dan tidak ada kredensial produksi yang di-hardcode di repositori.
