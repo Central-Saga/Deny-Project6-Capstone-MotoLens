@@ -4,10 +4,13 @@ import com.motolens.app.domain.model.DamagePrediction
 import com.motolens.app.domain.model.ImageHeaderInfo
 import com.motolens.app.domain.model.InspectionPipelineState
 import com.motolens.app.domain.repository.DamageInferenceEngine
+import com.motolens.app.ml.ContractDamageInferenceEngine
 import com.motolens.app.ml.DamagePostprocessor
 import com.motolens.app.ml.InspectionPipelineController
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -19,6 +22,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.CoroutineContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AuditConcurrencyAndStateTest {
@@ -253,6 +258,44 @@ class AuditConcurrencyAndStateTest {
         val finalState = controller.state.value as InspectionPipelineState.Result
         assertEquals("req-consistent", finalState.prediction.requestId)
         assertEquals("Accident", finalState.prediction.label)
+    }
+
+    @Test
+    fun audit_AND_05_06() = runTest {
+        val callerThreadName = Thread.currentThread().name
+        val dispatchCount = AtomicInteger(0)
+        val executionThreadName = AtomicReference("")
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "motolens-ml-default-worker-1").apply { isDaemon = true }
+        }
+        val trackingDispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                dispatchCount.incrementAndGet()
+                executor.execute(block)
+            }
+        }
+        try {
+            val engine = ContractDamageInferenceEngine(
+                defaultDispatcher = trackingDispatcher,
+                scoreRunner = {
+                    executionThreadName.set(Thread.currentThread().name)
+                    floatArrayOf(0.08f, 0.88f, 0.14f)
+                }
+            )
+            val prediction = engine.classify("req-off-main-0506", validHeader())
+
+            assertTrue("Inference must dispatch via injected defaultDispatcher", dispatchCount.get() >= 1)
+            assertNotEquals("Inference must not execute on caller/main thread", callerThreadName, executionThreadName.get())
+            assertTrue(
+                "Inference must execute on named ML worker thread, got ${executionThreadName.get()}",
+                executionThreadName.get().startsWith("motolens-ml-default-worker")
+            )
+            assertEquals("Dent", prediction.label)
+            assertEquals(0.88f, prediction.confidence, 0.0001f)
+            assertFalse(prediction.abstained)
+        } finally {
+            executor.shutdownNow()
+        }
     }
 
     @Test

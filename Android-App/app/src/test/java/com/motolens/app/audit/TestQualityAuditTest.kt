@@ -7,21 +7,21 @@ import java.io.File
 
 class TestQualityAuditTest {
 
-    private val expected68AuditIds = setOf(
+    private val expected69AuditIds = setOf(
         "audit_AND_01_10", "audit_AND_02_10", "audit_AND_03_08", "audit_AND_03_09", "audit_AND_03_10",
-        "audit_AND_04_10", "audit_AND_05_05", "audit_AND_05_07", "audit_AND_05_08", "audit_AND_05_09",
-        "audit_AND_05_10", "audit_AND_06_05", "audit_AND_06_06", "audit_AND_06_07", "audit_AND_06_08",
-        "audit_AND_06_09", "audit_AND_07_03", "audit_AND_07_04", "audit_AND_07_05", "audit_AND_07_06",
-        "audit_AND_07_07", "audit_AND_07_10", "audit_AND_08_02", "audit_AND_09_03", "audit_AND_09_04",
-        "audit_AND_09_07", "audit_AND_09_08", "audit_AND_10_06", "audit_AND_10_07", "audit_AND_10_08",
-        "audit_AND_10_09", "audit_AND_11_04", "audit_AND_11_05", "audit_AND_11_06", "audit_AND_12_04",
-        "audit_AND_12_05", "audit_AND_12_06", "audit_AND_12_07", "audit_AND_12_08", "audit_AND_12_09",
-        "audit_AND_13_08", "audit_AND_15_06", "audit_AND_15_07", "audit_AND_15_08", "audit_AND_19_05",
-        "audit_AND_19_06", "audit_AND_19_07", "audit_AND_19_08", "audit_AND_20_10", "audit_DEV_02_05",
-        "audit_DEV_02_07", "audit_DEV_02_08", "audit_DEV_03_05", "audit_DEV_03_06", "audit_DEV_03_09",
-        "audit_DEV_04_04", "audit_DEV_04_05", "audit_DEV_04_06", "audit_DEV_04_07", "audit_DEV_04_08",
-        "audit_DEV_06_09", "audit_IMG_02_05", "audit_IMG_02_06", "audit_IMG_02_07", "audit_IMG_02_08",
-        "audit_IMG_03_04", "audit_IMG_03_05", "audit_IMG_03_06"
+        "audit_AND_04_10", "audit_AND_05_05", "audit_AND_05_06", "audit_AND_05_07", "audit_AND_05_08",
+        "audit_AND_05_09", "audit_AND_05_10", "audit_AND_06_05", "audit_AND_06_06", "audit_AND_06_07",
+        "audit_AND_06_08", "audit_AND_06_09", "audit_AND_07_03", "audit_AND_07_04", "audit_AND_07_05",
+        "audit_AND_07_06", "audit_AND_07_07", "audit_AND_07_10", "audit_AND_08_02", "audit_AND_09_03",
+        "audit_AND_09_04", "audit_AND_09_07", "audit_AND_09_08", "audit_AND_10_06", "audit_AND_10_07",
+        "audit_AND_10_08", "audit_AND_10_09", "audit_AND_11_04", "audit_AND_11_05", "audit_AND_11_06",
+        "audit_AND_12_04", "audit_AND_12_05", "audit_AND_12_06", "audit_AND_12_07", "audit_AND_12_08",
+        "audit_AND_12_09", "audit_AND_13_08", "audit_AND_15_06", "audit_AND_15_07", "audit_AND_15_08",
+        "audit_AND_19_05", "audit_AND_19_06", "audit_AND_19_07", "audit_AND_19_08", "audit_AND_20_10",
+        "audit_DEV_02_05", "audit_DEV_02_07", "audit_DEV_02_08", "audit_DEV_03_05", "audit_DEV_03_06",
+        "audit_DEV_03_09", "audit_DEV_04_04", "audit_DEV_04_05", "audit_DEV_04_06", "audit_DEV_04_07",
+        "audit_DEV_04_08", "audit_DEV_06_09", "audit_IMG_02_05", "audit_IMG_02_06", "audit_IMG_02_07",
+        "audit_IMG_02_08", "audit_IMG_03_04", "audit_IMG_03_05", "audit_IMG_03_06"
     )
 
     private fun resolveTestDir(): File {
@@ -35,7 +35,7 @@ class TestQualityAuditTest {
     }
 
     @Test
-    fun auditFunctionsCoverExactly68IssueIndicators() {
+    fun auditFunctionsCoverExactly69IssueIndicators() {
         val testDir = resolveTestDir()
         val pattern = Regex("""fun\s+(audit_[A-Z]+_[0-9]+_[0-9]+)\s*\(""")
         val found = mutableSetOf<String>()
@@ -48,13 +48,13 @@ class TestQualityAuditTest {
                 }
             }
 
-        val missing = expected68AuditIds - found
-        val extra = found - expected68AuditIds
+        val missing = expected69AuditIds - found
+        val extra = found - expected69AuditIds
 
-        assertEquals(68, expected68AuditIds.size)
+        assertEquals(69, expected69AuditIds.size)
         assertTrue("Missing audit functions: $missing", missing.isEmpty())
         assertTrue("Unexpected extra audit functions: $extra", extra.isEmpty())
-        assertEquals(68, found.size)
+        assertEquals(69, found.size)
     }
 
     @Test
@@ -90,7 +90,7 @@ class TestQualityAuditTest {
                 assertTrue("Audit test in ${file.name} has < 2 assertions: $count", count >= 2)
             }
         }
-        assertEquals(68, checkedAuditFunctions)
+        assertEquals(69, checkedAuditFunctions)
     }
 
     @Test
@@ -490,5 +490,25 @@ class TestQualityAuditTest {
             }
         }
         assertTrue("Catch blocks swallowing CancellationException: $swallowingOffenders", swallowingOffenders.isEmpty())
+    }
+
+    @Test
+    fun mlClassifySuspendWithDefaultDispatcherIsEnforced() {
+        val androidRoot = resolveTestDir().canonicalFile
+            .parentFile!! // src/test
+            .parentFile!! // src
+            .parentFile!! // app
+            .parentFile!! // Android-App
+
+        val mlDir = File(androidRoot, "app/src/main/java/com/motolens/app/ml")
+        val mlText = mlDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.joinToString("\n") { it.readText() }
+
+        assertTrue("ml/ must declare suspend fun classify", Regex("""suspend\s+fun\s+classify\s*\(""").containsMatchIn(mlText))
+        assertTrue("ml/ must run inference inside withContext(defaultDispatcher)", mlText.contains("withContext(defaultDispatcher)"))
+        assertTrue("ml/ must inject @DefaultDispatcher", mlText.contains("@DefaultDispatcher"))
+
+        val concurrencyTestText = File(resolveTestDir(), "com/motolens/app/audit/AuditConcurrencyAndStateTest.kt").readText()
+        assertTrue("audit_AND_05_06 must exist in AuditConcurrencyAndStateTest.kt", concurrencyTestText.contains("fun audit_AND_05_06()"))
+        assertTrue("AuditConcurrencyAndStateTest must not use Thread.sleep", !concurrencyTestText.contains("Thread.sleep"))
     }
 }
