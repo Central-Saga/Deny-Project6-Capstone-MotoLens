@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, Iterator, Tuple
 
-from ML.export_golden import (
+from ml.export_golden import (
     LABELS_PATH,
     MANIFEST_PATH,
     METRICS_PATH,
@@ -33,7 +33,7 @@ from ML.export_golden import (
 )
 
 EVAL_REPORT_PATH = REPO_ROOT / "reports" / "evaluation_report.json"
-MODEL_CARD_PATH = REPO_ROOT / "ML" / "model_card.json"
+MODEL_CARD_PATH = REPO_ROOT / "ml" / "model_card.json"
 
 # Canonical lineage commit on origin/main where ml-contract/ and reports/ were established
 CONTRACT_LINEAGE_COMMIT = "9688246"

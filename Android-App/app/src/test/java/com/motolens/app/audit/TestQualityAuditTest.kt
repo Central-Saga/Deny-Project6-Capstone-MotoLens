@@ -635,4 +635,36 @@ class TestQualityAuditTest {
         val modelMb = modelFile.length().toDouble() / (1024.0 * 1024.0)
         assertTrue("model.onnx size ($modelMb MB) must be <= 25.0 MB budget", modelMb <= 25.0)
     }
+
+    @Test
+    fun readmeThirdPartyNoticesPinnedRequirementsAndMlEntrypointsArePresent() {
+        val repoRoot = resolveTestDir().canonicalFile
+            .parentFile!! // src/test
+            .parentFile!! // src
+            .parentFile!! // app
+            .parentFile!! // Android-App
+            .parentFile!! // repo root
+
+        val readmeText = File(repoRoot, "README.md").readText()
+        val headings = readmeText.lines().filter { it.trimStart().startsWith("#") }.map { it.lowercase() }
+        val requiredSections = listOf("prasyarat", "build", "test", "demo", "lisensi")
+        for (section in requiredSections) {
+            assertTrue("README.md must have section heading '$section'", headings.any { it.contains(section) })
+        }
+
+        val noticesFile = File(repoRoot, "THIRD_PARTY_NOTICES.md")
+        assertTrue("THIRD_PARTY_NOTICES.md must exist", noticesFile.isFile && noticesFile.length() > 100L)
+
+        val reqFile = File(repoRoot, "requirements.txt")
+        assertTrue("requirements.txt must exist", reqFile.isFile)
+        val reqLines = reqFile.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+        assertTrue("requirements.txt must be non-empty", reqLines.isNotEmpty())
+        val pinRegex = Regex("""^[A-Za-z0-9_.-]+==[A-Za-z0-9_.-]+$""")
+        assertTrue("All requirements.txt lines must be pinned with ==", reqLines.all { pinRegex.matches(it) })
+
+        val mlEntrypoints = listOf("ml/prepare.py", "ml/train.py", "ml/evaluate.py", "ml/export.py")
+        for (ep in mlEntrypoints) {
+            assertTrue("ML entrypoint $ep must exist", File(repoRoot, ep).isFile)
+        }
+    }
 }

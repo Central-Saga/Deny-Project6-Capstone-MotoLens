@@ -61,7 +61,7 @@ jobs:
         run: |
           python -c "
           import json, os, sys
-          nb_path = 'ML/MotoLens_YOLOv8_Training.ipynb'
+          nb_path = 'ml/MotoLens_YOLOv8_Training.ipynb'
           size_kb = os.path.getsize(nb_path) / 1024
           nb = json.load(open(nb_path, encoding='utf-8'))
           outputs = sum(len(c.get('outputs', [])) for c in nb.get('cells', []))
