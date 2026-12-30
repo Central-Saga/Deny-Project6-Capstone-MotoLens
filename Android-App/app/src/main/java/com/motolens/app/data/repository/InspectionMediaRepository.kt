@@ -26,8 +26,10 @@ class InspectionMediaRepository @Inject constructor(
 
     override suspend fun saveAndCompressCapturedJpeg(rawJpegBytes: ByteArray): Result<CapturedPhotoRef> =
         withContext(ioDispatcher) {
-            if (rawJpegBytes.isEmpty()) {
-                return@withContext Result.failure(IOException("Data foto kamera kosong."))
+            try {
+                ImageCompressor.validateSourceSizeBytes(rawJpegBytes.size.toLong())
+            } catch (e: IOException) {
+                return@withContext Result.failure(e)
             }
             val rawFile = File(context.cacheDir, "raw_capture_${System.currentTimeMillis()}.jpg")
             try {
