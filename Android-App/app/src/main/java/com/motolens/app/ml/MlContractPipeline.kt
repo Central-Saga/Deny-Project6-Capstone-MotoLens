@@ -7,6 +7,7 @@ import com.motolens.app.domain.model.ImageHeaderInfo
 import com.motolens.app.domain.model.ImageValidationResult
 import com.motolens.app.domain.model.InspectionPipelineState
 import com.motolens.app.domain.repository.DamageInferenceEngine
+import com.motolens.app.domain.repository.OnnxRuntimeExecutor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -211,15 +212,25 @@ object DamagePostprocessor {
 @Singleton
 class ContractDamageInferenceEngine internal constructor(
     private val defaultDispatcher: CoroutineDispatcher,
-    private val scoreRunner: (ImageHeaderInfo) -> FloatArray
+    private val scoreRunner: suspend (ImageHeaderInfo) -> FloatArray
 ) : DamageInferenceEngine {
 
     @Inject
     constructor(
+        runtimeExecutor: OnnxRuntimeExecutor,
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
     ) : this(
         defaultDispatcher = defaultDispatcher,
-        scoreRunner = { floatArrayOf(0.0f, 0.0f, 0.0f) }
+        scoreRunner = {
+            val tensorSize = ImagePreprocessor.CHANNELS * ImagePreprocessor.INPUT_SIZE * ImagePreprocessor.INPUT_SIZE
+            val shape = longArrayOf(
+                1L,
+                ImagePreprocessor.CHANNELS.toLong(),
+                ImagePreprocessor.INPUT_SIZE.toLong(),
+                ImagePreprocessor.INPUT_SIZE.toLong()
+            )
+            runtimeExecutor.runInference(FloatArray(tensorSize), shape)
+        }
     )
 
     private val closed = AtomicBoolean(false)

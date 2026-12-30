@@ -599,4 +599,40 @@ class TestQualityAuditTest {
         }.map { it.name }
         assertTrue("HttpLoggingInterceptor BODY/HEADERS logging is forbidden: $unsafeHttpLogOffenders", unsafeHttpLogOffenders.isEmpty())
     }
+
+    @Test
+    fun realOnnxRuntimeFailClosedAndApkModelBudgetAreEnforced() {
+        val androidRoot = resolveTestDir().canonicalFile
+            .parentFile!! // src/test
+            .parentFile!! // src
+            .parentFile!! // app
+            .parentFile!! // Android-App
+
+        val repoRoot = androidRoot.parentFile!!
+        val catalogText = File(androidRoot, "gradle/libs.versions.toml").readText()
+        val appGradleText = File(androidRoot, "app/build.gradle.kts").readText()
+        assertTrue("onnxruntime-android must be declared in libs.versions.toml", catalogText.contains("com.microsoft.onnxruntime") && catalogText.contains("onnxruntime-android"))
+        assertTrue("onnxruntime-android must be applied in app/build.gradle.kts", appGradleText.contains("libs.onnxruntime.android"))
+
+        val mlDir = File(androidRoot, "app/src/main/java/com/motolens/app/ml")
+        val mlText = mlDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.joinToString("\n") { it.readText() }
+        assertTrue("ml/ must use OrtEnvironment", mlText.contains("ai.onnxruntime.OrtEnvironment"))
+        assertTrue("ml/ must use OrtSession", mlText.contains("ai.onnxruntime.OrtSession"))
+        assertTrue("ml/ must use OnnxTensor", mlText.contains("ai.onnxruntime.OnnxTensor"))
+        assertTrue("ml/ must verify model SHA-256", mlText.contains("SHA-256") && mlText.contains("MessageDigest"))
+        assertTrue("ml/ must not use Random or Math.random", !mlText.contains("Random") && !mlText.contains("Math.random"))
+
+        val proguardText = File(androidRoot, "app/proguard-rules.pro").readText()
+        assertTrue("proguard-rules.pro must keep ai.onnxruntime.**", proguardText.contains("-keep class ai.onnxruntime.**"))
+
+        val contractDir = File(repoRoot, "ml-contract")
+        val manifestText = File(contractDir, "model_manifest.json").readText()
+        val shaMatch = Regex(""""model_sha256"\s*:\s*"([0-9a-f]{64})"""").find(manifestText)
+        assertTrue("model_manifest.json must declare a 64-hex model_sha256", shaMatch != null)
+
+        val modelFile = File(contractDir, "model.onnx")
+        assertTrue("ml-contract/model.onnx must exist", modelFile.isFile)
+        val modelMb = modelFile.length().toDouble() / (1024.0 * 1024.0)
+        assertTrue("model.onnx size ($modelMb MB) must be <= 25.0 MB budget", modelMb <= 25.0)
+    }
 }

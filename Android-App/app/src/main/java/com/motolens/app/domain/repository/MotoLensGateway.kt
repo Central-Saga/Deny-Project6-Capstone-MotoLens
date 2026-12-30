@@ -94,6 +94,11 @@ interface DamageInferenceEngine : AutoCloseable {
         predict(requestId, header)
 }
 
+interface OnnxRuntimeExecutor : AutoCloseable {
+    val isClosed: Boolean
+    suspend fun runInference(inputNchwTensor: FloatArray, shape: LongArray): FloatArray
+}
+
 interface InspectionStoreContract {
     fun readAll(limit: Int = 50): StoreReadResult<StoredInspectionRecord>
     fun saveAtomically(records: List<StoredInspectionRecord>): Result<Unit>

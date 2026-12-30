@@ -14,6 +14,8 @@ import com.motolens.app.domain.repository.DamageInferenceEngine
 import com.motolens.app.domain.repository.InspectionMediaGateway
 import com.motolens.app.domain.repository.InspectionStoreContract
 import com.motolens.app.domain.repository.MotoLensGateway
+import com.motolens.app.domain.repository.OnnxRuntimeExecutor
+import com.motolens.app.ml.AndroidOnnxRuntimeExecutor
 import com.motolens.app.ml.ContractDamageInferenceEngine
 import dagger.Binds
 import dagger.Module
@@ -86,4 +88,8 @@ abstract class RepositoryBindingsModule {
     @Binds
     @Singleton
     abstract fun bindDamageInferenceEngine(impl: ContractDamageInferenceEngine): DamageInferenceEngine
+
+    @Binds
+    @Singleton
+    abstract fun bindOnnxRuntimeExecutor(impl: AndroidOnnxRuntimeExecutor): OnnxRuntimeExecutor
 }

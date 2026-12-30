@@ -147,8 +147,9 @@ dependencies {
     implementation(libs.gson)
     implementation(libs.coil.compose)
 
-    // Coroutines
+    // Coroutines & On-Device ONNX Runtime
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.onnxruntime.android)
 
     // Dependency Injection (Hilt + KSP)
     implementation(libs.hilt.android)

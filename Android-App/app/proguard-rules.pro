@@ -14,3 +14,6 @@
     public static int i(...);
     public static int w(...);
 }
+
+# Keep ONNX Runtime Android JNI classes and native callbacks (DEV-06.03)
+-keep class ai.onnxruntime.** { *; }
