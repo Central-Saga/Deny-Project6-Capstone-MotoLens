@@ -7,7 +7,9 @@ import androidx.lifecycle.ViewModelProvider
 import com.motolens.app.ui.navigation.MotoLensAppRoot
 import com.motolens.app.ui.theme.MotoLensTheme
 import com.motolens.app.ui.viewmodel.MotoLensViewModel
+import dagger.hilt.android.AndroidEntryPoint
 
+@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {

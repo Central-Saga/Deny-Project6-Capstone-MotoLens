@@ -1,6 +1,8 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt.android)
 }
 
 android {
@@ -56,6 +58,10 @@ android {
     }
 }
 
+kotlin {
+    jvmToolchain(17)
+}
+
 val syncMlAssets by tasks.registering(Copy::class) {
     val contractDir = rootProject.projectDir.parentFile.resolve("ml-contract")
     val targetAssetsDir = layout.projectDirectory.dir("src/main/assets")
@@ -108,6 +114,10 @@ dependencies {
     // Coroutines & Location
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.play.services.location)
+
+    // Dependency Injection (Hilt + KSP)
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
 
     // Unit Testing
     testImplementation(libs.junit)
