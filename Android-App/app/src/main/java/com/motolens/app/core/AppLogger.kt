@@ -7,7 +7,7 @@ import com.motolens.app.BuildConfig
  * Centralized privacy-safe logging wrapper.
  * All production logging goes through [AppLogger]; sensitive patterns (Bearer tokens,
  * file paths, URIs, email/phone PII, and registered sentinels) are redacted before emission,
- * and debug logs are suppressed in release builds.
+ * and verbose/debug/info logs are suppressed in release builds (`!BuildConfig.DEBUG`).
  */
 object AppLogger {
 
@@ -30,12 +30,18 @@ object AppLogger {
             .replace(sentinelRegex, "[REDACTED_SENTINEL]")
     }
 
-    fun d(tag: String, message: String, isDebug: Boolean = BuildConfig.DEBUG) {
-        if (!isDebug) return
+    fun v(tag: String, message: String, isDebugBuild: Boolean = BuildConfig.DEBUG) {
+        if (!isDebugBuild) return
+        Log.v(tag, redact(message))
+    }
+
+    fun d(tag: String, message: String, isDebugBuild: Boolean = BuildConfig.DEBUG) {
+        if (!isDebugBuild) return
         Log.d(tag, redact(message))
     }
 
-    fun i(tag: String, message: String) {
+    fun i(tag: String, message: String, isDebugBuild: Boolean = BuildConfig.DEBUG) {
+        if (!isDebugBuild) return
         Log.i(tag, redact(message))
     }
 
