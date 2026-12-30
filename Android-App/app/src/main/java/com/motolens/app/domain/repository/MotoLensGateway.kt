@@ -2,10 +2,12 @@ package com.motolens.app.domain.repository
 
 import com.motolens.app.core.BaseUrlValidationResult
 import com.motolens.app.domain.model.CapturedPhotoRef
+import com.motolens.app.domain.model.DamageClassificationResult
 import com.motolens.app.domain.model.DamagePrediction
 import com.motolens.app.domain.model.HealthCheckData
 import com.motolens.app.domain.model.ImageHeaderInfo
 import com.motolens.app.domain.model.InquiryItem
+import com.motolens.app.domain.model.ModelContractConfig
 import com.motolens.app.domain.model.MotorcycleDetail
 import com.motolens.app.domain.model.MotorcycleInspection
 import com.motolens.app.domain.model.MotorcycleListItem
@@ -14,6 +16,7 @@ import com.motolens.app.domain.model.NotificationItem
 import com.motolens.app.domain.model.StoreReadResult
 import com.motolens.app.domain.model.StoredInspectionRecord
 import com.motolens.app.domain.model.UserProfile
+import java.io.Closeable
 
 /**
  * Domain repository gateway implemented by `data/repository/MotoLensRepository`.
@@ -87,15 +90,34 @@ interface InspectionMediaGateway {
     suspend fun saveAndCompressCapturedJpeg(rawJpegBytes: ByteArray): Result<CapturedPhotoRef>
 }
 
-interface DamageInferenceEngine : AutoCloseable {
+interface DamageInferenceEngine : Closeable {
     val isClosed: Boolean
     suspend fun predict(requestId: String, header: ImageHeaderInfo): DamagePrediction
     suspend fun classify(requestId: String, header: ImageHeaderInfo): DamagePrediction =
         predict(requestId, header)
+
+    suspend fun classifyResult(requestId: String, header: ImageHeaderInfo): DamageClassificationResult {
+        val prediction = classify(requestId, header)
+        val threshold = ModelContractConfig.DEFAULT.confidenceThreshold
+        return if (prediction.abstained) {
+            DamageClassificationResult.Abstained(
+                reason = "Skor kepercayaan di bawah ambang kontrak.",
+                topLabel = prediction.label,
+                topConfidence = prediction.confidence,
+                confidenceThreshold = threshold
+            )
+        } else {
+            DamageClassificationResult.Classified(
+                prediction = prediction,
+                confidenceThreshold = threshold
+            )
+        }
+    }
 }
 
-interface OnnxRuntimeExecutor : AutoCloseable {
+interface OnnxRuntimeExecutor : Closeable {
     val isClosed: Boolean
+    suspend fun loadContractConfig(): ModelContractConfig = ModelContractConfig.DEFAULT
     suspend fun runInference(inputNchwTensor: FloatArray, shape: LongArray): FloatArray
 }
 

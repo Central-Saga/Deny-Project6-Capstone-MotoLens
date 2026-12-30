@@ -2,10 +2,12 @@ package com.motolens.app.ml
 
 import com.motolens.app.core.DefaultDispatcher
 import com.motolens.app.core.ErrorSanitizer
+import com.motolens.app.domain.model.DamageClassificationResult
 import com.motolens.app.domain.model.DamagePrediction
 import com.motolens.app.domain.model.ImageHeaderInfo
 import com.motolens.app.domain.model.ImageValidationResult
 import com.motolens.app.domain.model.InspectionPipelineState
+import com.motolens.app.domain.model.ModelContractConfig
 import com.motolens.app.domain.repository.DamageInferenceEngine
 import com.motolens.app.domain.repository.OnnxRuntimeExecutor
 import kotlinx.coroutines.CancellationException
@@ -200,6 +202,25 @@ object DamagePostprocessor {
         )
     }
 
+    fun toClassificationResult(
+        prediction: DamagePrediction,
+        confidenceThreshold: Float
+    ): DamageClassificationResult {
+        return if (prediction.abstained) {
+            DamageClassificationResult.Abstained(
+                reason = "Skor kepercayaan (${prediction.confidence}) di bawah ambang kontrak ($confidenceThreshold).",
+                topLabel = prediction.label,
+                topConfidence = prediction.confidence,
+                confidenceThreshold = confidenceThreshold
+            )
+        } else {
+            DamageClassificationResult.Classified(
+                prediction = prediction,
+                confidenceThreshold = confidenceThreshold
+            )
+        }
+    }
+
     fun safeLabelForIndex(index: Int, labels: List<String> = CANONICAL_LABELS): String {
         return labels.getOrElse(index) { ABSTAIN_LABEL }
     }
@@ -212,8 +233,19 @@ object DamagePostprocessor {
 @Singleton
 class ContractDamageInferenceEngine internal constructor(
     private val defaultDispatcher: CoroutineDispatcher,
-    private val scoreRunner: suspend (ImageHeaderInfo) -> FloatArray
+    private val contractProvider: suspend () -> ModelContractConfig,
+    private val scoreRunner: suspend (ImageHeaderInfo, ModelContractConfig) -> FloatArray,
+    private val onCloseHook: () -> Unit = {}
 ) : DamageInferenceEngine {
+
+    internal constructor(
+        defaultDispatcher: CoroutineDispatcher,
+        scoreRunner: suspend (ImageHeaderInfo) -> FloatArray
+    ) : this(
+        defaultDispatcher = defaultDispatcher,
+        contractProvider = { ModelContractConfig.DEFAULT },
+        scoreRunner = { header, _ -> scoreRunner(header) }
+    )
 
     @Inject
     constructor(
@@ -221,16 +253,13 @@ class ContractDamageInferenceEngine internal constructor(
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
     ) : this(
         defaultDispatcher = defaultDispatcher,
-        scoreRunner = {
-            val tensorSize = ImagePreprocessor.CHANNELS * ImagePreprocessor.INPUT_SIZE * ImagePreprocessor.INPUT_SIZE
-            val shape = longArrayOf(
-                1L,
-                ImagePreprocessor.CHANNELS.toLong(),
-                ImagePreprocessor.INPUT_SIZE.toLong(),
-                ImagePreprocessor.INPUT_SIZE.toLong()
-            )
+        contractProvider = { runtimeExecutor.loadContractConfig() },
+        scoreRunner = { _, contract ->
+            val shape = contract.inputShape.toLongArray()
+            val tensorSize = OnnxTensorMetadataHelper.computeElementCount(shape)
             runtimeExecutor.runInference(FloatArray(tensorSize), shape)
-        }
+        },
+        onCloseHook = { runtimeExecutor.close() }
     )
 
     private val closed = AtomicBoolean(false)
@@ -245,18 +274,62 @@ class ContractDamageInferenceEngine internal constructor(
             if (validation is ImageValidationResult.Rejected) {
                 throw IOException(validation.userMessage)
             }
-            val rawScores = scoreRunner(header)
+            val contract = contractProvider()
+            val rawScores = scoreRunner(header, contract)
             DamagePostprocessor.decodeClassScores(
                 requestId = requestId,
-                rawScores = rawScores
+                rawScores = rawScores,
+                labels = contract.labels,
+                abstainThreshold = contract.confidenceThreshold,
+                modelVersion = contract.modelVersion
             )
         }
+
+    override suspend fun classifyResult(
+        requestId: String,
+        header: ImageHeaderInfo
+    ): DamageClassificationResult = withContext(defaultDispatcher) {
+        if (closed.get()) {
+            return@withContext DamageClassificationResult.Failed(
+                errorCode = "ENGINE_CLOSED",
+                message = "DamageInferenceEngine sudah ditutup."
+            )
+        }
+        val validation = ImageInputValidator.validateBeforeDecode(header)
+        if (validation is ImageValidationResult.Rejected) {
+            return@withContext DamageClassificationResult.Failed(
+                errorCode = validation.code,
+                message = validation.userMessage
+            )
+        }
+        try {
+            val contract = contractProvider()
+            val rawScores = scoreRunner(header, contract)
+            val prediction = DamagePostprocessor.decodeClassScores(
+                requestId = requestId,
+                rawScores = rawScores,
+                labels = contract.labels,
+                abstainThreshold = contract.confidenceThreshold,
+                modelVersion = contract.modelVersion
+            )
+            DamagePostprocessor.toClassificationResult(prediction, contract.confidenceThreshold)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            DamageClassificationResult.Failed(
+                errorCode = "INFERENCE_FAILED",
+                message = ErrorSanitizer.toUserMessage(e)
+            )
+        }
+    }
 
     override suspend fun predict(requestId: String, header: ImageHeaderInfo): DamagePrediction =
         classify(requestId, header)
 
     override fun close() {
-        closed.set(true)
+        if (closed.compareAndSet(false, true)) {
+            onCloseHook()
+        }
     }
 }
 

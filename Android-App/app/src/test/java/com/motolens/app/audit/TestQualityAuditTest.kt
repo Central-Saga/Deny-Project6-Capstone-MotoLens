@@ -667,4 +667,59 @@ class TestQualityAuditTest {
             assertTrue("ML entrypoint $ep must exist", File(repoRoot, ep).isFile)
         }
     }
+
+    @Test
+    fun mlAdapterCloseMutexMetadataSealedResultAndBoundedDecodeAreEnforced() {
+        val androidRoot = resolveTestDir().canonicalFile
+            .parentFile!! // src/test
+            .parentFile!! // src
+            .parentFile!! // app
+            .parentFile!! // Android-App
+
+        val basePkgDir = File(androidRoot, "app/src/main/java/com/motolens/app")
+        val allMainKt = basePkgDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+
+        // AND-04.08: Exactly 1 file imports ML runtime, located in ml/, implementing domain interface + close()
+        val runtimeImportRegex = Regex("""(?m)^import\s+(?:ai\.onnxruntime|org\.tensorflow\.lite)\b""")
+        val runtimeFiles = allMainKt.filter { runtimeImportRegex.containsMatchIn(it.readText()) }
+        assertEquals("Exactly 1 file in src/main may import ML runtime", 1, runtimeFiles.size)
+        val adapterFile = runtimeFiles.single()
+        assertTrue(
+            "ML runtime adapter must live under ml/",
+            adapterFile.path.replace('\\', '/').contains("/ml/")
+        )
+        val adapterText = adapterFile.readText()
+        assertTrue("Adapter must implement domain interface OnnxRuntimeExecutor", adapterText.contains(": OnnxRuntimeExecutor"))
+        assertTrue("Adapter must implement override fun close()", adapterText.contains("override fun close()"))
+
+        // DEV-03.01: Mutex serialization without runBlocking
+        assertTrue("Adapter must use kotlinx.coroutines.sync.Mutex", adapterText.contains("kotlinx.coroutines.sync.Mutex"))
+        assertTrue("Adapter must serialize access with withLock", adapterText.contains(".withLock"))
+        assertTrue("Adapter must not use runBlocking", !Regex("""\brunBlocking\s*[({]""").containsMatchIn(adapterText))
+
+        // DEV-03.03: Tensor shape from metadata + confidence threshold from model_manifest.json
+        assertTrue("Adapter must inspect runtime session.inputInfo", adapterText.contains("inputInfo"))
+        assertTrue("Adapter must read TensorInfo.shape", adapterText.contains("TensorInfo") && adapterText.contains(".shape"))
+        assertTrue("Adapter must parse model_manifest.json threshold", adapterText.contains("model_manifest.json") && adapterText.contains("abstain_threshold"))
+
+        // DEV-01.01: Explicit onnxruntime version in libs.versions.toml without '+'
+        val catalogText = File(androidRoot, "gradle/libs.versions.toml").readText()
+        val ortVersionMatch = Regex("""(?m)^onnxruntime\s*=\s*"([^"]+)"$""").find(catalogText)
+        assertTrue("libs.versions.toml must pin onnxruntime version without '+'", ortVersionMatch != null && !ortVersionMatch.groupValues[1].contains("+"))
+
+        // AND-02.06: Sealed classification result in domain/ with >= 3 branches
+        val domainText = File(basePkgDir, "domain/model/DomainModels.kt").readText()
+        assertTrue("domain/ must declare sealed interface DamageClassificationResult", domainText.contains("sealed interface DamageClassificationResult"))
+        val branches = listOf("data class Classified(", "data class Abstained(", "data class Failed(")
+        assertTrue("DamageClassificationResult must define >= 3 branches", branches.all { domainText.contains(it) })
+
+        // IMG-03.02: Every BitmapFactory.decode* call in src/main must be preceded by inJustDecodeBounds = true
+        val bitmapDecodeFiles = allMainKt.filter { Regex("""BitmapFactory\.decode|ImageDecoder\.decode""").containsMatchIn(it.readText()) }
+        assertTrue("At least one bounded bitmap decode file should exist", bitmapDecodeFiles.isNotEmpty())
+        for (file in bitmapDecodeFiles) {
+            val content = file.readText()
+            assertTrue("${file.name} must check inJustDecodeBounds = true before full decode", content.contains("inJustDecodeBounds = true"))
+            assertTrue("${file.name} must validate bounds before full decode", content.contains("validateBoundsBeforeDecode"))
+        }
+    }
 }

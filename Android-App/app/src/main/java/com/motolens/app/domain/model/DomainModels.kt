@@ -341,6 +341,49 @@ data class DamagePrediction(
     val modelVersion: String
 )
 
+data class ModelContractConfig(
+    val modelFile: String,
+    val modelSha256: String,
+    val modelVersion: String,
+    val inputName: String,
+    val inputShape: List<Long>,
+    val labels: List<String>,
+    val confidenceThreshold: Float,
+    val abstainLabel: String
+) {
+    companion object {
+        val DEFAULT = ModelContractConfig(
+            modelFile = "model.onnx",
+            modelSha256 = "",
+            modelVersion = "optimized_v2",
+            inputName = "images",
+            inputShape = listOf(1L, 3L, 640L, 640L),
+            labels = listOf("Accident", "Dent", "Scratch"),
+            confidenceThreshold = 0.35f,
+            abstainLabel = "NO_DAMAGE_OR_ABSTAIN"
+        )
+    }
+}
+
+sealed interface DamageClassificationResult {
+    data class Classified(
+        val prediction: DamagePrediction,
+        val confidenceThreshold: Float
+    ) : DamageClassificationResult
+
+    data class Abstained(
+        val reason: String,
+        val topLabel: String?,
+        val topConfidence: Float,
+        val confidenceThreshold: Float
+    ) : DamageClassificationResult
+
+    data class Failed(
+        val errorCode: String,
+        val message: String
+    ) : DamageClassificationResult
+}
+
 sealed class InspectionPipelineState {
     data object Idle : InspectionPipelineState()
     data class Loading(val requestId: String) : InspectionPipelineState()
