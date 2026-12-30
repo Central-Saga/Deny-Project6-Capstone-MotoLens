@@ -74,9 +74,9 @@ fun InspectionFormScreen(
     val resolvedSelection = remember(models, drafts.formBrand, drafts.formModel) {
         MotorcycleModelMatcher.resolveSelection(models, drafts.formBrand, drafts.formModel)
     }
-    val photoFile = uiState.capturedPhotoFile
-    val hasValidPhoto = photoFile != null && photoFile.exists() && photoFile.length() > 0L
-    val fileSizeKb = (photoFile?.length() ?: 0L) / 1024L
+    val photoRef = uiState.capturedPhoto
+    val hasValidPhoto = photoRef != null && photoRef.isValid
+    val fileSizeKb = photoRef?.sizeKb ?: 0L
 
     Column(
         modifier = Modifier
@@ -109,7 +109,7 @@ fun InspectionFormScreen(
                 ) {
                     if (hasValidPhoto) {
                         AsyncImage(
-                            model = photoFile,
+                            model = photoRef?.storagePath,
                             contentDescription = "Foto CameraX",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()

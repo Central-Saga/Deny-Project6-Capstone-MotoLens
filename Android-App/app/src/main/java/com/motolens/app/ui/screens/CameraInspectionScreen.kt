@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
@@ -47,15 +48,10 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.location.LocationServices
-import com.motolens.app.core.ImageCompressor
 import com.motolens.app.ui.theme.CarbonBlack
 import com.motolens.app.ui.theme.CrimsonRedPrimary
 import com.motolens.app.ui.viewmodel.MotoLensViewModel
 import com.motolens.app.ui.viewmodel.ScreenDraftsUiState
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
  * Live Field Inspection CameraX Screen (PRD Bab 2.2 & Bab 9).
@@ -64,11 +60,10 @@ import java.io.File
 fun CameraInspectionScreen(
     viewModel: MotoLensViewModel,
     onBack: () -> Unit = {},
-    onPhotoCaptured: (photoFile: File, lat: Double?, lng: Double?, accuracyM: Float?) -> Unit
+    onPhotoBytesCaptured: (rawJpegBytes: ByteArray, lat: Double?, lng: Double?, accuracyM: Float?) -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val coroutineScope = rememberCoroutineScope()
 
     val draftsState by viewModel.draftsState.collectAsStateWithLifecycle()
     val drafts = (draftsState as ScreenDraftsUiState.Active).drafts
@@ -404,51 +399,25 @@ fun CameraInspectionScreen(
                     onClick = {
                         if (drafts.isCapturingPhoto) return@Button
                         viewModel.updateDrafts { it.copy(isCapturingPhoto = true, cameraError = null) }
-                        val rawFile = File(
-                            context.cacheDir,
-                            "raw_capture_${System.currentTimeMillis()}.jpg"
-                        )
-                        val outputOptions = ImageCapture.OutputFileOptions.Builder(rawFile).build()
                         imageCapture.takePicture(
-                            outputOptions,
                             ContextCompat.getMainExecutor(context),
-                            object : ImageCapture.OnImageSavedCallback {
-                                override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                                    coroutineScope.launch {
-                                        try {
-                                            val compressed = withContext(Dispatchers.IO) {
-                                                try {
-                                                    ImageCompressor.normalizeAndCompressJpeg(
-                                                        sourceFile = rawFile,
-                                                        outputDir = context.cacheDir
-                                                    )
-                                                } finally {
-                                                    if (rawFile.exists()) {
-                                                        rawFile.delete()
-                                                    }
-                                                }
-                                            }
-                                            viewModel.updateDrafts { it.copy(isCapturingPhoto = false) }
-                                            onPhotoCaptured(
-                                                compressed,
-                                                drafts.cameraGpsLat,
-                                                drafts.cameraGpsLng,
-                                                drafts.cameraGpsAcc
-                                            )
-                                        } catch (e: Exception) {
-                                            if (rawFile.exists()) rawFile.delete()
-                                            viewModel.updateDrafts {
-                                                it.copy(
-                                                    isCapturingPhoto = false,
-                                                    cameraError = "Gagal memproses foto: ${e.localizedMessage}"
-                                                )
-                                            }
-                                        }
+                            object : ImageCapture.OnImageCapturedCallback() {
+                                override fun onCaptureSuccess(image: ImageProxy) {
+                                    val bytes = try {
+                                        val buffer = image.planes[0].buffer
+                                        ByteArray(buffer.remaining()).also { buffer.get(it) }
+                                    } finally {
+                                        image.close()
                                     }
+                                    onPhotoBytesCaptured(
+                                        bytes,
+                                        drafts.cameraGpsLat,
+                                        drafts.cameraGpsLng,
+                                        drafts.cameraGpsAcc
+                                    )
                                 }
 
                                 override fun onError(exception: ImageCaptureException) {
-                                    if (rawFile.exists()) rawFile.delete()
                                     viewModel.updateDrafts {
                                         it.copy(
                                             isCapturingPhoto = false,

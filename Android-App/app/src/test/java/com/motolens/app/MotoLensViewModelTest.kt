@@ -1,11 +1,11 @@
 package com.motolens.app
 
 import com.motolens.app.core.Formatters
+import com.motolens.app.domain.model.CapturedPhotoRef
 import com.motolens.app.ui.viewmodel.MotoLensAppData
 import com.motolens.app.ui.viewmodel.MotoLensUiState
 import org.junit.Assert.*
 import org.junit.Test
-import java.io.File
 
 class MotoLensViewModelTest {
 
@@ -15,23 +15,24 @@ class MotoLensViewModelTest {
         assertEquals("http://10.0.2.2:8000/api/v1/", state.activeBaseUrl)
         assertFalse(state.isAuthenticated)
         assertTrue(state.catalogItems.isEmpty())
-        assertNull(state.capturedPhotoFile)
+        assertNull(state.capturedPhoto)
     }
 
     @Test
-    fun `camera capture updates state with photo file and optional GPS coordinates`() {
-        val dummyFile = File("motolens_camerax_test.jpg")
+    fun `camera capture updates state with photo ref and optional GPS coordinates`() {
+        val dummyPhoto = CapturedPhotoRef(storagePath = "motolens_camerax_test.jpg", sizeBytes = 42_000L)
         val initial = MotoLensAppData()
         val updated: MotoLensUiState = MotoLensUiState.Ready(
             initial.copy(
-                capturedPhotoFile = dummyFile,
+                capturedPhoto = dummyPhoto,
                 capturedLatitude = -8.6705,
                 capturedLongitude = 115.2126,
                 capturedAccuracyM = 12.5f
             )
         )
 
-        assertEquals("motolens_camerax_test.jpg", updated.capturedPhotoFile?.name)
+        assertEquals("motolens_camerax_test.jpg", updated.capturedPhoto?.storagePath)
+        assertTrue(updated.capturedPhoto?.isValid == true)
         assertEquals(-8.6705, updated.capturedLatitude!!, 0.0001)
         assertEquals(115.2126, updated.capturedLongitude!!, 0.0001)
         assertEquals(12.5f, updated.capturedAccuracyM!!, 0.01f)

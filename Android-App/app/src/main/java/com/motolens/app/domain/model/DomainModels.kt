@@ -272,6 +272,17 @@ data class HealthCheckData(
     val version: String? = null
 )
 
+data class CapturedPhotoRef(
+    val storagePath: String,
+    val sizeBytes: Long
+) {
+    val isValid: Boolean
+        get() = storagePath.isNotBlank() && sizeBytes > 0L
+
+    val sizeKb: Long
+        get() = sizeBytes / 1024L
+}
+
 data class StoredInspectionRecord(
     val id: String,
     val label: String,

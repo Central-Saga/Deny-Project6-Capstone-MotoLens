@@ -6,6 +6,7 @@ import com.motolens.app.BuildConfig
 import com.motolens.app.core.BaseUrlValidationResult
 import com.motolens.app.core.BaseUrlValidator
 import com.motolens.app.core.CleartextHttpNotAllowedException
+import com.motolens.app.core.IoDispatcher
 import com.motolens.app.data.local.SessionManager
 import com.motolens.app.data.mapper.toDomain
 import com.motolens.app.data.model.ApiResponse
@@ -27,7 +28,7 @@ import com.motolens.app.domain.model.MotorcycleModelRef
 import com.motolens.app.domain.model.NotificationItem
 import com.motolens.app.domain.model.UserProfile
 import com.motolens.app.domain.repository.MotoLensGateway
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
@@ -37,21 +38,34 @@ import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.Response
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Singleton
 
-class MotoLensRepository(
+@Singleton
+class MotoLensRepository @Inject constructor(
     private val apiService: MotoLensApiService,
-    private val sessionManager: SessionManager
+    private val sessionManager: SessionManager,
+    @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : MotoLensGateway {
     private val gson = Gson()
 
-    override fun getActiveBaseUrl(): String = sessionManager.getBaseUrl()
+    override suspend fun getActiveBaseUrl(): String = withContext(ioDispatcher) {
+        sessionManager.getBaseUrl()
+    }
 
-    override fun updateBaseUrl(url: String): BaseUrlValidationResult = sessionManager.setBaseUrl(url)
+    override suspend fun updateBaseUrl(url: String): BaseUrlValidationResult = withContext(ioDispatcher) {
+        sessionManager.setBaseUrl(url)
+    }
 
-    override fun getSavedUser(): UserProfile? = sessionManager.getSavedUser()?.toDomain()
+    override suspend fun getSavedUser(): UserProfile? = withContext(ioDispatcher) {
+        sessionManager.getSavedUser()?.toDomain()
+    }
 
-    override fun isLoggedIn(): Boolean = !sessionManager.getAuthToken().isNullOrBlank()
+    override suspend fun isLoggedIn(): Boolean = withContext(ioDispatcher) {
+        !sessionManager.getAuthToken().isNullOrBlank()
+    }
 
     suspend fun checkServerHealth(): Result<HealthCheckData> = safeApiCall {
         apiService.getHealth()
@@ -61,7 +75,7 @@ class MotoLensRepository(
      * Menguji konektivitas kandidat Base URL secara sementara TANPA menimpa URL aktif di SessionManager.
      */
     override suspend fun checkServerHealthAt(candidateUrl: String): Result<HealthCheckData> =
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             try {
                 val validated = BaseUrlValidator.validateAndNormalize(candidateUrl, BuildConfig.DEBUG)
                 val normalized = when (validated) {
@@ -100,11 +114,11 @@ class MotoLensRepository(
             }
         }
 
-    override suspend fun login(email: String, password: String): Result<UserProfile> {
+    override suspend fun login(email: String, password: String): Result<UserProfile> = withContext(ioDispatcher) {
         val res = safeApiCall {
             apiService.login(LoginRequestDto(email = email.trim(), password = password))
         }
-        return res.map { authData ->
+        res.map { authData ->
             sessionManager.saveSession(authData.token, authData.user)
             authData.user.toDomain()
         }
@@ -115,7 +129,7 @@ class MotoLensRepository(
         email: String,
         password: String,
         phoneWhatsapp: String
-    ): Result<UserProfile> {
+    ): Result<UserProfile> = withContext(ioDispatcher) {
         val res = safeApiCall {
             apiService.register(
                 RegisterRequestDto(
@@ -127,23 +141,25 @@ class MotoLensRepository(
                 )
             )
         }
-        return res.map { authData ->
+        res.map { authData ->
             sessionManager.saveSession(authData.token, authData.user)
             authData.user.toDomain()
         }
     }
 
     override suspend fun logout() {
-        try {
-            apiService.logout()
-        } catch (_: Exception) {
-            // Always clear local token even if server is unreachable
-        } finally {
-            sessionManager.clearSession()
+        withContext(ioDispatcher) {
+            try {
+                apiService.logout()
+            } catch (_: Exception) {
+                // Always clear local token even if server is unreachable
+            } finally {
+                sessionManager.clearSession()
+            }
         }
     }
 
-    suspend fun refreshProfile(): Result<UserProfile> {
+    suspend fun refreshProfile(): Result<UserProfile> = withContext(ioDispatcher) {
         val res = safeApiCall { apiService.getMe() }
         res.onSuccess { user ->
             val currentToken = sessionManager.getAuthToken()
@@ -151,7 +167,7 @@ class MotoLensRepository(
                 sessionManager.saveSession(currentToken, user)
             }
         }
-        return res.map { it.toDomain() }
+        res.map { it.toDomain() }
     }
 
     override suspend fun getMotorcycleModels(brand: String?): Result<List<MotorcycleModelRef>> =
@@ -187,7 +203,7 @@ class MotoLensRepository(
      * Sends live CameraX JPEG photo (`source_type = "android_camera"`) to `POST /api/v1/motorcycles/inspect`
      */
     override suspend fun inspectFromCameraX(
-        photoFile: File,
+        photoPath: String,
         motorcycleModelId: Int?,
         brand: String?,
         modelName: String?,
@@ -198,31 +214,39 @@ class MotoLensRepository(
         latitude: Double?,
         longitude: Double?,
         locationAccuracyM: Float?
-    ): Result<MotorcycleInspection> = safeApiCall {
-        val textPlain = "text/plain".toMediaTypeOrNull()
-        val imageJpeg = "image/jpeg".toMediaTypeOrNull()
+    ): Result<MotorcycleInspection> = withContext(ioDispatcher) {
+        val photoFile = File(photoPath)
+        if (!photoFile.exists() || photoFile.length() <= 0L) {
+            return@withContext Result.failure(
+                IOException("Foto kamera belum tersedia. Silakan ambil foto melalui CameraX.")
+            )
+        }
+        safeApiCall {
+            val textPlain = "text/plain".toMediaTypeOrNull()
+            val imageJpeg = "image/jpeg".toMediaTypeOrNull()
 
-        val photoPart = MultipartBody.Part.createFormData(
-            "photo",
-            photoFile.name,
-            photoFile.asRequestBody(imageJpeg)
-        )
+            val photoPart = MultipartBody.Part.createFormData(
+                "photo",
+                photoFile.name,
+                photoFile.asRequestBody(imageJpeg)
+            )
 
-        apiService.inspectMotorcycle(
-            photo = photoPart,
-            motorcycleModelId = motorcycleModelId?.toString()?.toRequestBody(textPlain),
-            brand = brand?.trim()?.takeIf { it.isNotEmpty() }?.toRequestBody(textPlain),
-            model = modelName?.trim()?.takeIf { it.isNotEmpty() }?.toRequestBody(textPlain),
-            year = year.toString().toRequestBody(textPlain),
-            odometerKm = odometerKm.toString().toRequestBody(textPlain),
-            taxStatus = taxStatus.toRequestBody(textPlain),
-            sourceType = "android_camera".toRequestBody(textPlain),
-            sellerPrice = sellerPrice?.toString()?.toRequestBody(textPlain),
-            latitude = latitude?.toString()?.toRequestBody(textPlain),
-            longitude = longitude?.toString()?.toRequestBody(textPlain),
-            locationAccuracyM = locationAccuracyM?.toString()?.toRequestBody(textPlain)
-        )
-    }.map { it.toDomain() }
+            apiService.inspectMotorcycle(
+                photo = photoPart,
+                motorcycleModelId = motorcycleModelId?.toString()?.toRequestBody(textPlain),
+                brand = brand?.trim()?.takeIf { it.isNotEmpty() }?.toRequestBody(textPlain),
+                model = modelName?.trim()?.takeIf { it.isNotEmpty() }?.toRequestBody(textPlain),
+                year = year.toString().toRequestBody(textPlain),
+                odometerKm = odometerKm.toString().toRequestBody(textPlain),
+                taxStatus = taxStatus.toRequestBody(textPlain),
+                sourceType = "android_camera".toRequestBody(textPlain),
+                sellerPrice = sellerPrice?.toString()?.toRequestBody(textPlain),
+                latitude = latitude?.toString()?.toRequestBody(textPlain),
+                longitude = longitude?.toString()?.toRequestBody(textPlain),
+                locationAccuracyM = locationAccuracyM?.toString()?.toRequestBody(textPlain)
+            )
+        }.map { it.toDomain() }
+    }
 
     override suspend fun publishMotorcycle(
         inspectionId: Int,
@@ -315,8 +339,8 @@ class MotoLensRepository(
         apiService.cancelInquiry(inquiryId)
     }.map { it.toDomain() }
 
-    override suspend fun getNotifications(): Result<Pair<List<NotificationItem>, Int>> {
-        return try {
+    override suspend fun getNotifications(): Result<Pair<List<NotificationItem>, Int>> = withContext(ioDispatcher) {
+        try {
             val response = apiService.getNotifications()
             if (response.isSuccessful && response.body()?.success == true) {
                 val items = (response.body()?.data ?: emptyList()).map { it.toDomain() }
@@ -335,40 +359,42 @@ class MotoLensRepository(
         apiService.markAllNotificationsRead()
     }.map { Unit }
 
-    private suspend fun <T> safeApiCall(call: suspend () -> Response<ApiResponse<T>>): Result<T> {
-        return try {
-            val response = call()
-            val body = response.body()
-            val data = body?.takeIf { response.isSuccessful && it.success }?.data
-            if (data != null) {
-                Result.success(data)
-            } else {
-                Result.failure(Exception(parseErrorMessage(response)))
-            }
-        } catch (e: Exception) {
-            Result.failure(
-                Exception(
-                    "Koneksi ke server API gagal (${sessionManager.getBaseUrl()}). " +
-                        "Pastikan container motolens-backend menyala atau cek Pengaturan Server URL. Detail: ${e.localizedMessage}"
+    private suspend fun <T> safeApiCall(call: suspend () -> Response<ApiResponse<T>>): Result<T> =
+        withContext(ioDispatcher) {
+            try {
+                val response = call()
+                val body = response.body()
+                val data = body?.takeIf { response.isSuccessful && it.success }?.data
+                if (data != null) {
+                    Result.success(data)
+                } else {
+                    Result.failure(Exception(parseErrorMessage(response)))
+                }
+            } catch (e: Exception) {
+                Result.failure(
+                    Exception(
+                        "Koneksi ke server API gagal (${sessionManager.getBaseUrl()}). " +
+                            "Pastikan container motolens-backend menyala atau cek Pengaturan Server URL. Detail: ${e.localizedMessage}"
+                    )
                 )
-            )
-        }
-    }
-
-    private suspend fun safeApiCallUnit(call: suspend () -> Response<ApiResponse<Unit>>): Result<Unit> {
-        return try {
-            val response = call()
-            if (response.isSuccessful) {
-                Result.success(Unit)
-            } else {
-                Result.failure(Exception(parseErrorMessage(response)))
             }
-        } catch (e: Exception) {
-            Result.failure(Exception(e.localizedMessage ?: "Koneksi gagal"))
         }
-    }
 
-    fun parseErrorMessage(response: Response<*>): String {
+    private suspend fun safeApiCallUnit(call: suspend () -> Response<ApiResponse<Unit>>): Result<Unit> =
+        withContext(ioDispatcher) {
+            try {
+                val response = call()
+                if (response.isSuccessful) {
+                    Result.success(Unit)
+                } else {
+                    Result.failure(Exception(parseErrorMessage(response)))
+                }
+            } catch (e: Exception) {
+                Result.failure(Exception(e.localizedMessage ?: "Koneksi gagal"))
+            }
+        }
+
+    internal fun parseErrorMessage(response: Response<*>): String {
         return try {
             val errorJson = response.errorBody()?.string()
             if (!errorJson.isNullOrBlank()) {

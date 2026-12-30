@@ -1,6 +1,7 @@
 package com.motolens.app.ui.viewmodel
 
 import com.motolens.app.BuildConfig
+import com.motolens.app.domain.model.CapturedPhotoRef
 import com.motolens.app.domain.model.InquiryItem
 import com.motolens.app.domain.model.MotorcycleDetail
 import com.motolens.app.domain.model.MotorcycleInspection
@@ -8,7 +9,6 @@ import com.motolens.app.domain.model.MotorcycleListItem
 import com.motolens.app.domain.model.MotorcycleModelRef
 import com.motolens.app.domain.model.NotificationItem
 import com.motolens.app.domain.model.UserProfile
-import java.io.File
 
 /**
  * Snapshot of application data carried across sealed [MotoLensUiState] branches.
@@ -32,7 +32,7 @@ data class MotoLensAppData(
     val selectedConditionGrade: String = "",
     val selectedDetailId: Int? = null,
     val selectedDetail: MotorcycleDetail? = null,
-    val capturedPhotoFile: File? = null,
+    val capturedPhoto: CapturedPhotoRef? = null,
     val capturedLatitude: Double? = null,
     val capturedLongitude: Double? = null,
     val capturedAccuracyM: Float? = null,
@@ -78,7 +78,7 @@ sealed interface MotoLensUiState {
     val selectedConditionGrade: String get() = data.selectedConditionGrade
     val selectedDetailId: Int? get() = data.selectedDetailId
     val selectedDetail: MotorcycleDetail? get() = data.selectedDetail
-    val capturedPhotoFile: File? get() = data.capturedPhotoFile
+    val capturedPhoto: CapturedPhotoRef? get() = data.capturedPhoto
     val capturedLatitude: Double? get() = data.capturedLatitude
     val capturedLongitude: Double? get() = data.capturedLongitude
     val capturedAccuracyM: Float? get() = data.capturedAccuracyM
