@@ -2,12 +2,12 @@ package com.motolens.app.audit
 
 import androidx.lifecycle.Lifecycle
 import com.motolens.app.MainActivity
-import com.motolens.app.ml.DamageInferenceEngine
+import com.motolens.app.domain.model.DamagePrediction
+import com.motolens.app.domain.model.ImageHeaderInfo
+import com.motolens.app.domain.model.InspectionPipelineState
+import com.motolens.app.domain.repository.DamageInferenceEngine
 import com.motolens.app.ml.DamagePostprocessor
-import com.motolens.app.ml.DamagePrediction
-import com.motolens.app.ml.ImageHeaderInfo
 import com.motolens.app.ml.InspectionPipelineController
-import com.motolens.app.ml.InspectionPipelineState
 import com.motolens.app.ui.viewmodel.MotoLensUiState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -108,8 +108,8 @@ class AuditArchitectureAndLifecycleTest {
 
     @Test
     fun audit_AND_10_06() {
-        val uiState = MotoLensUiState(
-            errorMessage = "Izin kamera diperlukan untuk mengambil foto inspeksi langsung. Buka Pengaturan untuk mengizinkan."
+        val uiState: MotoLensUiState = MotoLensUiState.Error(
+            message = "Izin kamera diperlukan untuk mengambil foto inspeksi langsung. Buka Pengaturan untuk mengizinkan."
         )
         assertFalse(uiState.isInspecting)
         assertNotNull(uiState.errorMessage)

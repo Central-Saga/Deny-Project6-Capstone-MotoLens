@@ -25,19 +25,16 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.motolens.app.data.model.InquiryItemDto
-import com.motolens.app.data.model.MotorcycleListItemDto
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.motolens.app.core.Formatters
+import com.motolens.app.domain.model.InquiryItem
 import com.motolens.app.ui.theme.*
-import com.motolens.app.ui.viewmodel.MotoLensUiState
-import com.motolens.app.util.Formatters
+import com.motolens.app.ui.viewmodel.MotoLensViewModel
+import com.motolens.app.ui.viewmodel.ScreenDraftsUiState
 
-/**
- * Combined My Garage, Inquiries (Seller & Buyer), and Notifications Screen
- * with Profile & Dynamic Server API Settings access.
- */
 @Composable
 fun GarageAndActivityScreen(
-    uiState: MotoLensUiState,
+    viewModel: MotoLensViewModel,
     onRefresh: () -> Unit,
     onSelectMotorcycle: (Int) -> Unit = {},
     onUpdateMotorcycle: (id: Int, price: Long, status: String) -> Unit,
@@ -49,10 +46,9 @@ fun GarageAndActivityScreen(
     onShowError: (String) -> Unit = {},
     onLogout: () -> Unit
 ) {
-    var activeSubTab by remember { mutableIntStateOf(0) }
-    var editingMotorcycle by remember { mutableStateOf<MotorcycleListItemDto?>(null) }
-    var pendingDeleteMotorcycle by remember { mutableStateOf<MotorcycleListItemDto?>(null) }
-    var showLogoutConfirm by remember { mutableStateOf(false) }
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val draftsState by viewModel.draftsState.collectAsStateWithLifecycle()
+    val drafts = (draftsState as ScreenDraftsUiState.Active).drafts
 
     val subTabs = listOf(
         0 to "Motor Saya (${uiState.myMotorcycles.size})",
@@ -66,7 +62,6 @@ fun GarageAndActivityScreen(
             .fillMaxSize()
             .background(ShowroomWhite)
     ) {
-        // Top User Header & Server Settings
         Surface(
             color = CarbonBlack,
             contentColor = Color.White,
@@ -118,7 +113,7 @@ fun GarageAndActivityScreen(
                                 tint = Color.White
                             )
                         }
-                        IconButton(onClick = { showLogoutConfirm = true }) {
+                        IconButton(onClick = { viewModel.updateDrafts { it.copy(showLogoutConfirm = true) } }) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.Logout,
                                 contentDescription = "Logout",
@@ -128,15 +123,14 @@ fun GarageAndActivityScreen(
                     }
                 }
 
-                // 4 Scrollable Sub-Tab Pills (Anti-Wrap / Anti-Clip)
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     items(subTabs, key = { it.first }) { (idx, title) ->
                         Surface(
-                            onClick = { activeSubTab = idx },
-                            color = if (activeSubTab == idx) CrimsonRedPrimary else CarbonSurface,
+                            onClick = { viewModel.updateDrafts { it.copy(garageActiveSubTab = idx) } },
+                            color = if (drafts.garageActiveSubTab == idx) CrimsonRedPrimary else CarbonSurface,
                             contentColor = Color.White,
                             shape = RoundedCornerShape(10.dp)
                         ) {
@@ -153,14 +147,12 @@ fun GarageAndActivityScreen(
             }
         }
 
-        // Sub-Tab Content
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            when (activeSubTab) {
-                // TAB 0: MOTOR SAYA
+            when (drafts.garageActiveSubTab) {
                 0 -> {
                     if (uiState.myMotorcycles.isEmpty()) {
                         item {
@@ -243,7 +235,15 @@ fun GarageAndActivityScreen(
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         OutlinedButton(
-                                            onClick = { editingMotorcycle = unit },
+                                            onClick = {
+                                                viewModel.updateDrafts {
+                                                    it.copy(
+                                                        editingMotorcycle = unit,
+                                                        editMotorcyclePrice = unit.sellerPrice.toString(),
+                                                        editMotorcycleStatus = unit.status
+                                                    )
+                                                }
+                                            },
                                             shape = RoundedCornerShape(10.dp),
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                         ) {
@@ -253,7 +253,9 @@ fun GarageAndActivityScreen(
                                         }
 
                                         OutlinedButton(
-                                            onClick = { pendingDeleteMotorcycle = unit },
+                                            onClick = {
+                                                viewModel.updateDrafts { it.copy(pendingDeleteMotorcycle = unit) }
+                                            },
                                             shape = RoundedCornerShape(10.dp),
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                             colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonRedPrimary)
@@ -269,7 +271,6 @@ fun GarageAndActivityScreen(
                     }
                 }
 
-                // TAB 1: SURVEI MASUK (SEBAGAI PENJUAL)
                 1 -> {
                     if (uiState.sellerInquiries.isEmpty()) {
                         item { EmptyActivityCard("Belum ada pengajuan jadwal survei masuk.") }
@@ -286,7 +287,6 @@ fun GarageAndActivityScreen(
                     }
                 }
 
-                // TAB 2: SURVEI KELUAR (SEBAGAI PEMBELI)
                 2 -> {
                     if (uiState.buyerInquiries.isEmpty()) {
                         item { EmptyActivityCard("Anda belum mengajukan jadwal survei ke penjual.") }
@@ -303,7 +303,6 @@ fun GarageAndActivityScreen(
                     }
                 }
 
-                // TAB 3: NOTIFIKASI
                 3 -> {
                     item {
                         Row(
@@ -360,19 +359,18 @@ fun GarageAndActivityScreen(
         }
     }
 
-    // Edit Motorcycle Modal
-    editingMotorcycle?.let { unit ->
-        var priceStr by remember(unit) { mutableStateOf(unit.sellerPrice.toString()) }
-        var statusStr by remember(unit) { mutableStateOf(unit.status) }
-
+    drafts.editingMotorcycle?.let { unit ->
         AlertDialog(
-            onDismissRequest = { editingMotorcycle = null },
+            onDismissRequest = { viewModel.updateDrafts { it.copy(editingMotorcycle = null) } },
             title = { Text("Ubah Listing Motor", fontWeight = FontWeight.Black, fontSize = 16.sp) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
-                        value = priceStr,
-                        onValueChange = { priceStr = it.filter { ch -> ch.isDigit() } },
+                        value = drafts.editMotorcyclePrice,
+                        onValueChange = { next ->
+                            val clean = next.filter { ch -> ch.isDigit() }
+                            viewModel.updateDrafts { it.copy(editMotorcyclePrice = clean) }
+                        },
                         label = { Text("Harga Penjual (Rp)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
@@ -385,8 +383,8 @@ fun GarageAndActivityScreen(
                     ) {
                         listOf("available", "booked", "sold").forEach { st ->
                             FilterChip(
-                                selected = statusStr == st,
-                                onClick = { statusStr = st },
+                                selected = drafts.editMotorcycleStatus == st,
+                                onClick = { viewModel.updateDrafts { it.copy(editMotorcycleStatus = st) } },
                                 label = { Text(st.uppercase(), fontSize = 10.sp) }
                             )
                         }
@@ -396,8 +394,12 @@ fun GarageAndActivityScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        onUpdateMotorcycle(unit.id, priceStr.toLongOrNull() ?: unit.sellerPrice, statusStr)
-                        editingMotorcycle = null
+                        onUpdateMotorcycle(
+                            unit.id,
+                            drafts.editMotorcyclePrice.toLongOrNull() ?: unit.sellerPrice,
+                            drafts.editMotorcycleStatus
+                        )
+                        viewModel.updateDrafts { it.copy(editingMotorcycle = null) }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonRedPrimary)
                 ) {
@@ -405,17 +407,16 @@ fun GarageAndActivityScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { editingMotorcycle = null }) {
+                TextButton(onClick = { viewModel.updateDrafts { it.copy(editingMotorcycle = null) } }) {
                     Text("Batal")
                 }
             }
         )
     }
 
-    // Confirm Archive / Delete Listing Dialog
-    pendingDeleteMotorcycle?.let { unit ->
+    drafts.pendingDeleteMotorcycle?.let { unit ->
         AlertDialog(
-            onDismissRequest = { pendingDeleteMotorcycle = null },
+            onDismissRequest = { viewModel.updateDrafts { it.copy(pendingDeleteMotorcycle = null) } },
             title = { Text("Arsipkan Listing Motor?", fontWeight = FontWeight.Black, fontSize = 16.sp) },
             text = {
                 Text(
@@ -428,7 +429,7 @@ fun GarageAndActivityScreen(
                 Button(
                     onClick = {
                         onDeleteMotorcycle(unit.id)
-                        pendingDeleteMotorcycle = null
+                        viewModel.updateDrafts { it.copy(pendingDeleteMotorcycle = null) }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonRedPrimary)
                 ) {
@@ -436,17 +437,16 @@ fun GarageAndActivityScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDeleteMotorcycle = null }) {
+                TextButton(onClick = { viewModel.updateDrafts { it.copy(pendingDeleteMotorcycle = null) } }) {
                     Text("Batal")
                 }
             }
         )
     }
 
-    // Confirm Logout Dialog
-    if (showLogoutConfirm) {
+    if (drafts.showLogoutConfirm) {
         AlertDialog(
-            onDismissRequest = { showLogoutConfirm = false },
+            onDismissRequest = { viewModel.updateDrafts { it.copy(showLogoutConfirm = false) } },
             title = { Text("Keluar dari Akun?", fontWeight = FontWeight.Black, fontSize = 16.sp) },
             text = {
                 Text(
@@ -458,7 +458,7 @@ fun GarageAndActivityScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        showLogoutConfirm = false
+                        viewModel.updateDrafts { it.copy(showLogoutConfirm = false) }
                         onLogout()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonRedPrimary)
@@ -467,7 +467,7 @@ fun GarageAndActivityScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showLogoutConfirm = false }) {
+                TextButton(onClick = { viewModel.updateDrafts { it.copy(showLogoutConfirm = false) } }) {
                     Text("Batal")
                 }
             }
@@ -477,7 +477,7 @@ fun GarageAndActivityScreen(
 
 @Composable
 private fun InquiryCard(
-    inq: InquiryItemDto,
+    inq: InquiryItem,
     isSellerView: Boolean,
     onRespondSeller: (Int, String) -> Unit,
     onCancelBuyer: (Int) -> Unit,

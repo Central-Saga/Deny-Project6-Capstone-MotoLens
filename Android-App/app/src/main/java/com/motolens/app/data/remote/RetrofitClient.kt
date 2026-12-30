@@ -1,6 +1,8 @@
 package com.motolens.app.data.remote
 
 import com.motolens.app.BuildConfig
+import com.motolens.app.core.BaseUrlValidator
+import com.motolens.app.core.CleartextHttpNotAllowedException
 import com.motolens.app.data.local.SessionManager
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor

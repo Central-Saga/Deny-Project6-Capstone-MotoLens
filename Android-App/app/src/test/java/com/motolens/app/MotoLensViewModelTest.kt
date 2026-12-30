@@ -1,7 +1,8 @@
 package com.motolens.app
 
+import com.motolens.app.core.Formatters
+import com.motolens.app.ui.viewmodel.MotoLensAppData
 import com.motolens.app.ui.viewmodel.MotoLensUiState
-import com.motolens.app.util.Formatters
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
@@ -10,7 +11,7 @@ class MotoLensViewModelTest {
 
     @Test
     fun `initial MotoLensUiState holds valid default emulator base url and empty lists`() {
-        val state = MotoLensUiState()
+        val state: MotoLensUiState = MotoLensUiState.Ready()
         assertEquals("http://10.0.2.2:8000/api/v1/", state.activeBaseUrl)
         assertFalse(state.isAuthenticated)
         assertTrue(state.catalogItems.isEmpty())
@@ -20,12 +21,14 @@ class MotoLensViewModelTest {
     @Test
     fun `camera capture updates state with photo file and optional GPS coordinates`() {
         val dummyFile = File("motolens_camerax_test.jpg")
-        val initial = MotoLensUiState()
-        val updated = initial.copy(
-            capturedPhotoFile = dummyFile,
-            capturedLatitude = -8.6705,
-            capturedLongitude = 115.2126,
-            capturedAccuracyM = 12.5f
+        val initial = MotoLensAppData()
+        val updated: MotoLensUiState = MotoLensUiState.Ready(
+            initial.copy(
+                capturedPhotoFile = dummyFile,
+                capturedLatitude = -8.6705,
+                capturedLongitude = 115.2126,
+                capturedAccuracyM = 12.5f
+            )
         )
 
         assertEquals("motolens_camerax_test.jpg", updated.capturedPhotoFile?.name)

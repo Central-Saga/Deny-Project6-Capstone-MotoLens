@@ -1,11 +1,11 @@
 package com.motolens.app.audit
 
-import com.motolens.app.ml.DamageInferenceEngine
+import com.motolens.app.domain.model.DamagePrediction
+import com.motolens.app.domain.model.ImageHeaderInfo
+import com.motolens.app.domain.model.InspectionPipelineState
+import com.motolens.app.domain.repository.DamageInferenceEngine
 import com.motolens.app.ml.DamagePostprocessor
-import com.motolens.app.ml.DamagePrediction
-import com.motolens.app.ml.ImageHeaderInfo
 import com.motolens.app.ml.InspectionPipelineController
-import com.motolens.app.ml.InspectionPipelineState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher

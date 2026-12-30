@@ -2,11 +2,12 @@ package com.motolens.app
 
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import com.motolens.app.core.Formatters
+import com.motolens.app.data.mapper.toDomain
 import com.motolens.app.data.model.ApiResponse
 import com.motolens.app.data.model.MotorcycleDetailDto
 import com.motolens.app.data.model.MotorcycleModelRefDto
-import com.motolens.app.util.Formatters
-import com.motolens.app.util.MotorcycleModelMatcher
+import com.motolens.app.domain.util.MotorcycleModelMatcher
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -197,11 +198,12 @@ class ApiModelAndRepositoryTest {
         assertEquals(36_500_000L, first.effectiveStandardPrice)
         assertEquals("OTR Bali 2026", first.priceSource)
 
-        val brands = MotorcycleModelMatcher.distinctBrands(models)
+        val domainModels = models.map { it.toDomain() }
+        val brands = MotorcycleModelMatcher.distinctBrands(domainModels)
         assertEquals(listOf("Honda", "Kawasaki", "Suzuki", "Yamaha"), brands)
 
         val hondaModels = MotorcycleModelMatcher.suggestModelsForBrand(
-            models = models,
+            models = domainModels,
             brandInput = "Honda",
             modelQuery = "",
             isFiltering = false

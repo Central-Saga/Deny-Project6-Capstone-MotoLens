@@ -1,4 +1,4 @@
-package com.motolens.app.util
+package com.motolens.app.core
 
 import java.text.NumberFormat
 import java.util.Locale

@@ -22,24 +22,17 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.motolens.app.core.Formatters
+import com.motolens.app.domain.util.MotorcycleModelMatcher
 import com.motolens.app.ui.components.*
 import com.motolens.app.ui.theme.*
-import com.motolens.app.ui.viewmodel.MotoLensUiState
-import com.motolens.app.util.Formatters
-import com.motolens.app.util.MotorcycleModelMatcher
+import com.motolens.app.ui.viewmodel.MotoLensViewModel
+import com.motolens.app.ui.viewmodel.ScreenDraftsUiState
 
-/**
- * Displays YOLOv8 ONNX Inference Results (`InspectionResultScreen`):
- * - Top Back/Done navigation bar (and actionable empty state)
- * - Proportional `BoundingBoxPhotoCanvas` (`[x1, y1, x2, y2]` scaled to `image_width` & `image_height`)
- * - Detection counts per class (`Scratch`, `Dent`, `Accident`) & inference time (ms)
- * - Explainable Price Breakdown (Bab 4.8)
- * - AI Feedback submission (`POST /api/v1/inspections/{id}/feedback`)
- * - Direct Listing Publication (`POST /api/v1/motorcycles`) with preserved / editable brand & model
- */
 @Composable
 fun InspectionResultScreen(
-    uiState: MotoLensUiState,
+    viewModel: MotoLensViewModel,
     onBack: () -> Unit = {},
     onReloadModels: () -> Unit = {},
     onSubmitFeedback: (inspectionId: Int, feedbackType: String, comment: String) -> Unit,
@@ -54,6 +47,9 @@ fun InspectionResultScreen(
         locationAddress: String
     ) -> Unit
 ) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val draftsState by viewModel.draftsState.collectAsStateWithLifecycle()
+    val drafts = (draftsState as ScreenDraftsUiState.Active).drafts
     val inspection = uiState.latestInspection
 
     Column(
@@ -61,7 +57,6 @@ fun InspectionResultScreen(
             .fillMaxSize()
             .background(ShowroomWhite)
     ) {
-        // Top Header Bar with Back / Selesai action
         Surface(
             color = CarbonBlack,
             contentColor = Color.White,
@@ -128,47 +123,40 @@ fun InspectionResultScreen(
             return
         }
 
-        LaunchedEffect(Unit) {
-            if (uiState.motorcycleModels.isEmpty() && !uiState.isLoadingModels) {
-                onReloadModels()
-            }
-        }
-
-        val models = uiState.motorcycleModels
         val initialBrand = inspection.resolvedBrand ?: uiState.inspectedBrand
         val initialModel = inspection.resolvedVehicleModelName ?: uiState.inspectedModelName
         val vehicleYear = inspection.priceBreakdown?.vehicleYear ?: uiState.inspectedYear
 
-        var showBboxOverlay by remember { mutableStateOf(true) }
-        var showFeedbackDialog by remember { mutableStateOf(false) }
-
-        var brandInput by remember(inspection.id) { mutableStateOf(initialBrand) }
-        var modelInput by remember(inspection.id) { mutableStateOf(initialModel) }
-
-        val resolvedSelection = remember(models, brandInput, modelInput) {
-            MotorcycleModelMatcher.resolveSelection(models, brandInput, modelInput)
-        }
-
-        val defaultTitle = remember(inspection.id, initialBrand, initialModel, vehicleYear) {
-            val label = listOf(initialBrand, initialModel).filter { it.isNotBlank() }.joinToString(" ")
-            if (label.isNotBlank()) {
-                "$label $vehicleYear — Terverifikasi AI"
-            } else {
-                "Unit Terverifikasi CameraX #${inspection.certificateNumber}"
+        LaunchedEffect(inspection.id) {
+            if (uiState.motorcycleModels.isEmpty() && !uiState.isLoadingModels) {
+                onReloadModels()
+            }
+            if (drafts.resultInitializedForInspectionId != inspection.id) {
+                val label = listOf(initialBrand, initialModel).filter { it.isNotBlank() }.joinToString(" ")
+                val defaultTitle = if (label.isNotBlank()) {
+                    "$label $vehicleYear — Terverifikasi AI"
+                } else {
+                    "Unit Terverifikasi CameraX #${inspection.certificateNumber}"
+                }
+                viewModel.updateDrafts {
+                    it.copy(
+                        resultInitializedForInspectionId = inspection.id,
+                        resultBrand = initialBrand,
+                        resultModel = initialModel,
+                        resultTitle = defaultTitle,
+                        resultSellerPrice = (inspection.priceBreakdown?.sellerPrice ?: inspection.mlPredictedPrice).toString(),
+                        resultLocationAddress = "",
+                        resultDescription = "",
+                        resultPublishError = null
+                    )
+                }
             }
         }
 
-        var listingTitle by remember(inspection.id) { mutableStateOf(defaultTitle) }
-        var sellerPriceStr by remember(inspection.id, inspection.mlPredictedPrice) {
-            mutableStateOf(
-                (inspection.priceBreakdown?.sellerPrice ?: inspection.mlPredictedPrice).toString()
-            )
+        val models = uiState.motorcycleModels
+        val resolvedSelection = remember(models, drafts.resultBrand, drafts.resultModel) {
+            MotorcycleModelMatcher.resolveSelection(models, drafts.resultBrand, drafts.resultModel)
         }
-        var locationAddress by remember(inspection.id) { mutableStateOf("") }
-        var description by remember(inspection.id) {
-            mutableStateOf("")
-        }
-        var publishValidationError by remember { mutableStateOf<String?>(null) }
 
         val imageModel = uiState.capturedPhotoFile
             ?: Formatters.resolveMediaUrl(
@@ -186,7 +174,6 @@ fun InspectionResultScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. Certificate Header Banner
             Surface(
                 color = CarbonBlack,
                 contentColor = Color.White,
@@ -245,13 +232,12 @@ fun InspectionResultScreen(
                 }
             }
 
-            // 2. Proportional Bounding Box Canvas (PRD Bab 3.5)
             BoundingBoxPhotoCanvas(
                 imageModel = imageModel,
                 imageWidth = inspection.imageWidth ?: 640,
                 imageHeight = inspection.imageHeight ?: 640,
                 detections = inspection.allDetections,
-                showBoxes = showBboxOverlay
+                showBoxes = drafts.resultShowBboxOverlay
             )
 
             Row(
@@ -271,9 +257,13 @@ fun InspectionResultScreen(
                     )
                 }
 
-                TextButton(onClick = { showBboxOverlay = !showBboxOverlay }) {
+                TextButton(
+                    onClick = {
+                        viewModel.updateDrafts { it.copy(resultShowBboxOverlay = !it.resultShowBboxOverlay) }
+                    }
+                ) {
                     Text(
-                        text = if (showBboxOverlay) "Hide BBox" else "Show BBox",
+                        text = if (drafts.resultShowBboxOverlay) "Hide BBox" else "Show BBox",
                         color = CrimsonRedPrimary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
@@ -281,14 +271,21 @@ fun InspectionResultScreen(
                 }
             }
 
-            // 3. Explainable Price Breakdown Card (PRD Bab 4.8)
             inspection.priceBreakdown?.let { breakdown ->
                 ExplainablePriceBreakdownCard(breakdown = breakdown)
             }
 
-            // 4. Button to Submit AI Feedback (`POST /api/v1/inspections/{id}/feedback`)
             OutlinedButton(
-                onClick = { showFeedbackDialog = true },
+                onClick = {
+                    viewModel.updateDrafts {
+                        it.copy(
+                            resultShowFeedbackDialog = true,
+                            feedbackType = "false_positive",
+                            feedbackComment = "",
+                            feedbackError = null
+                        )
+                    }
+                },
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -297,7 +294,6 @@ fun InspectionResultScreen(
                 Text("Kirim Feedback Koreksi Deteksi AI", fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
 
-            // 5. Publish Listing Form (`POST /api/v1/motorcycles`)
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = CardSurfaceWhite),
@@ -315,18 +311,15 @@ fun InspectionResultScreen(
                         color = ZincTextPrimary
                     )
 
-                    // Konfirmasi / Edit Merek & Model (Hybrid Dropdown + Ketik Bebas)
                     HybridVehicleModelInput(
                         models = models,
-                        brandValue = brandInput,
-                        modelValue = modelInput,
-                        onBrandChange = {
-                            brandInput = it
-                            publishValidationError = null
+                        brandValue = drafts.resultBrand,
+                        modelValue = drafts.resultModel,
+                        onBrandChange = { next ->
+                            viewModel.updateDrafts { it.copy(resultBrand = next, resultPublishError = null) }
                         },
-                        onModelChange = {
-                            modelInput = it
-                            publishValidationError = null
+                        onModelChange = { next ->
+                            viewModel.updateDrafts { it.copy(resultModel = next, resultPublishError = null) }
                         },
                         isLoadingModels = uiState.isLoadingModels,
                         modelsErrorMessage = uiState.modelsErrorMessage,
@@ -334,10 +327,9 @@ fun InspectionResultScreen(
                     )
 
                     OutlinedTextField(
-                        value = listingTitle,
-                        onValueChange = {
-                            listingTitle = it
-                            publishValidationError = null
+                        value = drafts.resultTitle,
+                        onValueChange = { next ->
+                            viewModel.updateDrafts { it.copy(resultTitle = next, resultPublishError = null) }
                         },
                         label = { Text("Judul Iklan Motor") },
                         placeholder = { Text("Contoh: Honda Genio 2023 Terawat") },
@@ -346,10 +338,10 @@ fun InspectionResultScreen(
                     )
 
                     OutlinedTextField(
-                        value = sellerPriceStr,
-                        onValueChange = {
-                            sellerPriceStr = it.filter { ch -> ch.isDigit() }
-                            publishValidationError = null
+                        value = drafts.resultSellerPrice,
+                        onValueChange = { next ->
+                            val clean = next.filter { ch -> ch.isDigit() }
+                            viewModel.updateDrafts { it.copy(resultSellerPrice = clean, resultPublishError = null) }
                         },
                         label = { Text("Harga Penjual Final (Rp)") },
                         placeholder = { Text("Minimal Rp 500.000") },
@@ -359,10 +351,9 @@ fun InspectionResultScreen(
                     )
 
                     OutlinedTextField(
-                        value = locationAddress,
-                        onValueChange = {
-                            locationAddress = it
-                            publishValidationError = null
+                        value = drafts.resultLocationAddress,
+                        onValueChange = { next ->
+                            viewModel.updateDrafts { it.copy(resultLocationAddress = next, resultPublishError = null) }
                         },
                         label = { Text("Alamat / Area Lokasi di Bali") },
                         placeholder = { Text("Contoh: Denpasar Barat, Bali") },
@@ -371,14 +362,16 @@ fun InspectionResultScreen(
                     )
 
                     OutlinedTextField(
-                        value = description,
-                        onValueChange = { description = it },
+                        value = drafts.resultDescription,
+                        onValueChange = { next ->
+                            viewModel.updateDrafts { it.copy(resultDescription = next) }
+                        },
                         label = { Text("Deskripsi Tambahan (Opsional)") },
                         placeholder = { Text("Contoh: Servis rutin, surat STNK/BPKB lengkap, ban baru.") },
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    publishValidationError?.let { errText ->
+                    drafts.resultPublishError?.let { errText ->
                         Text(
                             text = errText,
                             color = CrimsonRedPrimary,
@@ -389,22 +382,30 @@ fun InspectionResultScreen(
 
                     Button(
                         onClick = {
-                            val parsedPrice = sellerPriceStr.toLongOrNull()
+                            val parsedPrice = drafts.resultSellerPrice.toLongOrNull()
                             when {
                                 resolvedSelection.brand.isBlank() || resolvedSelection.modelName.isBlank() -> {
-                                    publishValidationError = "Merek dan tipe/model motor wajib diisi sebelum menerbitkan iklan."
+                                    viewModel.updateDrafts {
+                                        it.copy(resultPublishError = "Merek dan tipe/model motor wajib diisi sebelum menerbitkan iklan.")
+                                    }
                                     return@Button
                                 }
-                                listingTitle.isBlank() -> {
-                                    publishValidationError = "Judul iklan motor wajib diisi."
+                                drafts.resultTitle.isBlank() -> {
+                                    viewModel.updateDrafts {
+                                        it.copy(resultPublishError = "Judul iklan motor wajib diisi.")
+                                    }
                                     return@Button
                                 }
                                 parsedPrice == null || parsedPrice < 500_000L -> {
-                                    publishValidationError = "Masukkan harga jual valid minimal Rp 500.000."
+                                    viewModel.updateDrafts {
+                                        it.copy(resultPublishError = "Masukkan harga jual valid minimal Rp 500.000.")
+                                    }
                                     return@Button
                                 }
-                                locationAddress.isBlank() -> {
-                                    publishValidationError = "Alamat / area lokasi motor di Bali wajib diisi."
+                                drafts.resultLocationAddress.isBlank() -> {
+                                    viewModel.updateDrafts {
+                                        it.copy(resultPublishError = "Alamat / area lokasi motor di Bali wajib diisi.")
+                                    }
                                     return@Button
                                 }
                             }
@@ -413,10 +414,10 @@ fun InspectionResultScreen(
                                 resolvedSelection.motorcycleModelId,
                                 resolvedSelection.brand,
                                 resolvedSelection.modelName,
-                                listingTitle.trim(),
-                                description.trim().takeIf { it.isNotEmpty() },
+                                drafts.resultTitle.trim(),
+                                drafts.resultDescription.trim().takeIf { it.isNotEmpty() },
                                 parsedPrice,
-                                locationAddress.trim()
+                                drafts.resultLocationAddress.trim()
                             )
                         },
                         enabled = !uiState.isPublishing,
@@ -446,13 +447,9 @@ fun InspectionResultScreen(
             }
         }
 
-        if (showFeedbackDialog) {
-            var feedbackType by remember { mutableStateOf("false_positive") }
-            var comment by remember { mutableStateOf("") }
-            var feedbackError by remember { mutableStateOf<String?>(null) }
-
+        if (drafts.resultShowFeedbackDialog) {
             AlertDialog(
-                onDismissRequest = { showFeedbackDialog = false },
+                onDismissRequest = { viewModel.updateDrafts { it.copy(resultShowFeedbackDialog = false) } },
                 title = { Text("Feedback Hasil Deteksi AI", fontWeight = FontWeight.Black, fontSize = 16.sp) },
                 text = {
                     Column(
@@ -472,10 +469,11 @@ fun InspectionResultScreen(
                                 "accurate" to "Akurat"
                             ).forEach { (typeKey, label) ->
                                 FilterChip(
-                                    selected = feedbackType == typeKey,
+                                    selected = drafts.feedbackType == typeKey,
                                     onClick = {
-                                        feedbackType = typeKey
-                                        feedbackError = null
+                                        viewModel.updateDrafts {
+                                            it.copy(feedbackType = typeKey, feedbackError = null)
+                                        }
                                     },
                                     label = { Text(label, fontSize = 10.sp, maxLines = 1) }
                                 )
@@ -483,15 +481,16 @@ fun InspectionResultScreen(
                         }
 
                         OutlinedTextField(
-                            value = comment,
-                            onValueChange = {
-                                comment = it
-                                feedbackError = null
+                            value = drafts.feedbackComment,
+                            onValueChange = { next ->
+                                viewModel.updateDrafts {
+                                    it.copy(feedbackComment = next, feedbackError = null)
+                                }
                             },
                             label = { Text("Catatan Evaluasi Bounding Box") },
                             placeholder = {
                                 Text(
-                                    when (feedbackType) {
+                                    when (drafts.feedbackType) {
                                         "false_positive" -> "Contoh: Pantulan cahaya terdeteksi sebagai baret."
                                         "false_negative" -> "Contoh: Ada lecet di spakbor yang belum terdeteksi."
                                         "wrong_class" -> "Contoh: Penyok terdeteksi sebagai baret."
@@ -502,7 +501,7 @@ fun InspectionResultScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
 
-                        feedbackError?.let { errText ->
+                        drafts.feedbackError?.let { errText ->
                             Text(
                                 text = errText,
                                 color = CrimsonRedPrimary,
@@ -515,12 +514,14 @@ fun InspectionResultScreen(
                 confirmButton = {
                     Button(
                         onClick = {
-                            if (comment.isBlank()) {
-                                feedbackError = "Catatan evaluasi wajib diisi sebelum mengirim feedback."
+                            if (drafts.feedbackComment.isBlank()) {
+                                viewModel.updateDrafts {
+                                    it.copy(feedbackError = "Catatan evaluasi wajib diisi sebelum mengirim feedback.")
+                                }
                                 return@Button
                             }
-                            onSubmitFeedback(inspection.id, feedbackType, comment.trim())
-                            showFeedbackDialog = false
+                            onSubmitFeedback(inspection.id, drafts.feedbackType, drafts.feedbackComment.trim())
+                            viewModel.updateDrafts { it.copy(resultShowFeedbackDialog = false) }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = CrimsonRedPrimary)
                     ) {
@@ -528,7 +529,7 @@ fun InspectionResultScreen(
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showFeedbackDialog = false }) {
+                    TextButton(onClick = { viewModel.updateDrafts { it.copy(resultShowFeedbackDialog = false) } }) {
                         Text("Batal")
                     }
                 }

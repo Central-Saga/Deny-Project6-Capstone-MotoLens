@@ -22,32 +22,34 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.motolens.app.core.Formatters
 import com.motolens.app.ui.components.*
 import com.motolens.app.ui.theme.*
-import com.motolens.app.ui.viewmodel.MotoLensUiState
-import com.motolens.app.util.Formatters
+import com.motolens.app.ui.viewmodel.MotoLensViewModel
+import com.motolens.app.ui.viewmodel.ScreenDraftsUiState
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 @Composable
 fun MotorcycleDetailScreen(
-    uiState: MotoLensUiState,
+    viewModel: MotoLensViewModel,
     onBack: () -> Unit,
     onRetry: () -> Unit = {},
     onRequireLogin: () -> Unit = {},
     onToggleFavorite: (Int) -> Unit,
     onSubmitInquiry: (motorcycleId: Int, appointmentDate: String, offeredPrice: Long?, notes: String?) -> Unit
 ) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val draftsState by viewModel.draftsState.collectAsStateWithLifecycle()
+    val drafts = (draftsState as ScreenDraftsUiState.Active).drafts
     val detail = uiState.selectedDetail
-    var showBoxes by remember { mutableStateOf(true) }
-    var showInquiryDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(ShowroomWhite)
     ) {
-        // Top Header Bar
         Surface(
             color = CarbonBlack,
             contentColor = Color.White,
@@ -164,7 +166,7 @@ fun MotorcycleDetailScreen(
         )
         val isOwner = uiState.currentUser != null &&
             detail.seller != null &&
-            uiState.currentUser.id == detail.seller.id
+            uiState.currentUser?.id == detail.seller.id
 
         Column(
             modifier = Modifier
@@ -173,16 +175,14 @@ fun MotorcycleDetailScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. Photo + Proportional Bounding Box Canvas (PRD Bab 3.5)
             BoundingBoxPhotoCanvas(
                 imageModel = rawPhotoUrl,
                 imageWidth = cert?.imageWidth ?: 640,
                 imageHeight = cert?.imageHeight ?: 640,
                 detections = cert?.allDetections ?: emptyList(),
-                showBoxes = showBoxes
+                showBoxes = drafts.detailShowBoxes
             )
 
-            // Toggle BBox & Certificate Number Bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -200,11 +200,11 @@ fun MotorcycleDetailScreen(
                         .padding(end = 8.dp)
                 )
                 FilterChip(
-                    selected = showBoxes,
-                    onClick = { showBoxes = !showBoxes },
+                    selected = drafts.detailShowBoxes,
+                    onClick = { viewModel.updateDrafts { it.copy(detailShowBoxes = !it.detailShowBoxes) } },
                     label = {
                         Text(
-                            text = if (showBoxes) "Sembunyikan BBox AI" else "Tampilkan BBox AI",
+                            text = if (drafts.detailShowBoxes) "Sembunyikan BBox AI" else "Tampilkan BBox AI",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -212,7 +212,6 @@ fun MotorcycleDetailScreen(
                 )
             }
 
-            // 2. Main Info Card
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = CardSurfaceWhite),
@@ -286,12 +285,10 @@ fun MotorcycleDetailScreen(
                 }
             }
 
-            // 3. Explainable Price Breakdown (Bab 4.8)
             detail.priceBreakdown?.let { breakdown ->
                 ExplainablePriceBreakdownCard(breakdown = breakdown)
             }
 
-            // 4. AI Limitation Disclaimer Card (PRD Bab 3.3)
             Surface(
                 color = Color(0xFFFFFBEB),
                 border = BorderStroke(1.dp, Color(0xFFFDE68A)),
@@ -316,13 +313,24 @@ fun MotorcycleDetailScreen(
                 }
             }
 
-            // 5. CTA Booking Survei Fisik (check auth before opening dialog & block owner self-booking)
             Button(
                 onClick = {
                     if (!uiState.isAuthenticated) {
                         onRequireLogin()
                     } else {
-                        showInquiryDialog = true
+                        val dateFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd")
+                        val tomorrowStr = LocalDate.now().plusDays(1).format(dateFmt)
+                        viewModel.updateDrafts {
+                            it.copy(
+                                detailShowInquiryDialog = true,
+                                inquirySelectedDate = tomorrowStr,
+                                inquirySelectedTime = "10:00:00",
+                                inquiryAppointmentDate = "$tomorrowStr 10:00:00",
+                                inquiryOfferedPrice = "",
+                                inquiryNotes = "",
+                                inquiryFormError = null
+                            )
+                        }
                     }
                 },
                 enabled = detail.status == "available" && !isOwner,
@@ -349,16 +357,9 @@ fun MotorcycleDetailScreen(
         }
     }
 
-    if (showInquiryDialog && detail != null) {
+    if (drafts.detailShowInquiryDialog && detail != null) {
         val dateFmt = remember { DateTimeFormatter.ofPattern("yyyy-MM-dd") }
         val tomorrow = remember { LocalDate.now().plusDays(1) }
-        var selectedDate by remember { mutableStateOf(tomorrow.format(dateFmt)) }
-        var selectedTime by remember { mutableStateOf("10:00:00") }
-        var appointmentDate by remember { mutableStateOf("$selectedDate $selectedTime") }
-        var offeredPriceStr by remember { mutableStateOf("") }
-        var notes by remember { mutableStateOf("") }
-        var formError by remember { mutableStateOf<String?>(null) }
-
         val dateOptions = remember(tomorrow) {
             listOf(
                 "Besok" to tomorrow.format(dateFmt),
@@ -366,11 +367,13 @@ fun MotorcycleDetailScreen(
                 "+3 Hari" to tomorrow.plusDays(2).format(dateFmt)
             )
         }
-        val timeOptions = remember { listOf("09:00:00" to "09:00", "11:00:00" to "11:00", "14:00:00" to "14:00", "16:00:00" to "16:00") }
+        val timeOptions = remember {
+            listOf("09:00:00" to "09:00", "11:00:00" to "11:00", "14:00:00" to "14:00", "16:00:00" to "16:00")
+        }
         val dateRegex = remember { Regex("^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}(:\\d{2})?$") }
 
         AlertDialog(
-            onDismissRequest = { showInquiryDialog = false },
+            onDismissRequest = { viewModel.updateDrafts { it.copy(detailShowInquiryDialog = false) } },
             title = {
                 Text("Jadwalkan Survei Fisik", fontWeight = FontWeight.Black, fontSize = 16.sp)
             },
@@ -386,11 +389,15 @@ fun MotorcycleDetailScreen(
                     ) {
                         dateOptions.forEach { (label, isoDate) ->
                             FilterChip(
-                                selected = selectedDate == isoDate,
+                                selected = drafts.inquirySelectedDate == isoDate,
                                 onClick = {
-                                    selectedDate = isoDate
-                                    appointmentDate = "$selectedDate $selectedTime"
-                                    formError = null
+                                    viewModel.updateDrafts {
+                                        it.copy(
+                                            inquirySelectedDate = isoDate,
+                                            inquiryAppointmentDate = "$isoDate ${it.inquirySelectedTime}",
+                                            inquiryFormError = null
+                                        )
+                                    }
                                 },
                                 label = { Text("$label ($isoDate)", fontSize = 10.sp) }
                             )
@@ -403,11 +410,15 @@ fun MotorcycleDetailScreen(
                     ) {
                         timeOptions.forEach { (timeVal, label) ->
                             FilterChip(
-                                selected = selectedTime == timeVal,
+                                selected = drafts.inquirySelectedTime == timeVal,
                                 onClick = {
-                                    selectedTime = timeVal
-                                    appointmentDate = "$selectedDate $selectedTime"
-                                    formError = null
+                                    viewModel.updateDrafts {
+                                        it.copy(
+                                            inquirySelectedTime = timeVal,
+                                            inquiryAppointmentDate = "${it.inquirySelectedDate} $timeVal",
+                                            inquiryFormError = null
+                                        )
+                                    }
                                 },
                                 label = { Text("$label WITA", fontSize = 10.sp) }
                             )
@@ -415,18 +426,22 @@ fun MotorcycleDetailScreen(
                     }
 
                     OutlinedTextField(
-                        value = appointmentDate,
-                        onValueChange = {
-                            appointmentDate = it
-                            formError = null
+                        value = drafts.inquiryAppointmentDate,
+                        onValueChange = { next ->
+                            viewModel.updateDrafts {
+                                it.copy(inquiryAppointmentDate = next, inquiryFormError = null)
+                            }
                         },
                         label = { Text("Tanggal & Jam (YYYY-MM-DD HH:mm:ss)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
-                        value = offeredPriceStr,
-                        onValueChange = { offeredPriceStr = it.filter { ch -> ch.isDigit() } },
+                        value = drafts.inquiryOfferedPrice,
+                        onValueChange = { next ->
+                            val clean = next.filter { ch -> ch.isDigit() }
+                            viewModel.updateDrafts { it.copy(inquiryOfferedPrice = clean) }
+                        },
                         label = { Text("Tawaran Harga Opsional (Rp)") },
                         placeholder = { Text("Contoh: ${detail.sellerPrice}") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -434,14 +449,14 @@ fun MotorcycleDetailScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
-                        value = notes,
-                        onValueChange = { notes = it },
+                        value = drafts.inquiryNotes,
+                        onValueChange = { next -> viewModel.updateDrafts { it.copy(inquiryNotes = next) } },
                         label = { Text("Catatan untuk Penjual") },
                         placeholder = { Text("Contoh: Cek fisik mesin & STNK/BPKB di lokasi") },
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    formError?.let { errText ->
+                    drafts.inquiryFormError?.let { errText ->
                         Text(
                             text = errText,
                             color = CrimsonRedPrimary,
@@ -454,19 +469,21 @@ fun MotorcycleDetailScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        val trimmed = appointmentDate.trim()
+                        val trimmed = drafts.inquiryAppointmentDate.trim()
                         if (!dateRegex.matches(trimmed)) {
-                            formError = "Gunakan format tanggal & jam yang valid: YYYY-MM-DD HH:mm:ss"
+                            viewModel.updateDrafts {
+                                it.copy(inquiryFormError = "Gunakan format tanggal & jam yang valid: YYYY-MM-DD HH:mm:ss")
+                            }
                             return@Button
                         }
                         val normalized = if (trimmed.length == 16) "$trimmed:00" else trimmed
                         onSubmitInquiry(
                             detail.id,
                             normalized,
-                            offeredPriceStr.toLongOrNull(),
-                            notes.trim().takeIf { it.isNotEmpty() }
+                            drafts.inquiryOfferedPrice.toLongOrNull(),
+                            drafts.inquiryNotes.trim().takeIf { it.isNotEmpty() }
                         )
-                        showInquiryDialog = false
+                        viewModel.updateDrafts { it.copy(detailShowInquiryDialog = false) }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonRedPrimary)
                 ) {
@@ -474,7 +491,7 @@ fun MotorcycleDetailScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showInquiryDialog = false }) {
+                TextButton(onClick = { viewModel.updateDrafts { it.copy(detailShowInquiryDialog = false) } }) {
                     Text("Batal")
                 }
             }

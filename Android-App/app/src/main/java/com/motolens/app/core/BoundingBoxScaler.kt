@@ -1,4 +1,4 @@
-package com.motolens.app.util
+package com.motolens.app.core
 
 import com.google.gson.JsonElement
 import kotlin.math.max

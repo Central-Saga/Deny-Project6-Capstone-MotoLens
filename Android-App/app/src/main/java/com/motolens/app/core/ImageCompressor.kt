@@ -1,4 +1,4 @@
-package com.motolens.app.util
+package com.motolens.app.core
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory

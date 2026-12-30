@@ -18,9 +18,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.motolens.app.ui.components.MotorcycleShowroomCard
 import com.motolens.app.ui.theme.*
-import com.motolens.app.ui.viewmodel.MotoLensUiState
+import com.motolens.app.ui.viewmodel.MotoLensViewModel
+import com.motolens.app.ui.viewmodel.ScreenDraftsUiState
 import kotlinx.coroutines.delay
 
 private val POPULAR_BRANDS = listOf("", "Honda", "Yamaha", "Kawasaki", "Suzuki", "Vespa")
@@ -33,16 +35,17 @@ private val PRICE_LABELS = listOf(
 
 @Composable
 fun HomeCatalogScreen(
-    uiState: MotoLensUiState,
+    viewModel: MotoLensViewModel,
     onUpdateFilters: (search: String, brand: String, priceLabel: String, conditionGrade: String) -> Unit,
     onRefreshCatalog: () -> Unit,
     onSelectMotorcycle: (Int) -> Unit,
     onOpenCameraScanner: () -> Unit,
     onOpenServerDialog: () -> Unit
 ) {
-    var localSearch by remember { mutableStateOf(uiState.searchQuery) }
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val draftsState by viewModel.draftsState.collectAsStateWithLifecycle()
+    val localSearch = (draftsState as ScreenDraftsUiState.Active).drafts.catalogLocalSearch
 
-    // Debounce live search (~350ms) so typing does not flood the catalog API on every keystroke
     LaunchedEffect(localSearch) {
         if (localSearch == uiState.searchQuery) return@LaunchedEffect
         delay(350L)
@@ -61,7 +64,6 @@ fun HomeCatalogScreen(
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Dark Automotive Showroom Hero Banner
         item {
             Surface(
                 color = CarbonBlack,
@@ -151,7 +153,6 @@ fun HomeCatalogScreen(
             }
         }
 
-        // 2. Search & Brand Filter Strip
         item {
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp),
@@ -159,15 +160,24 @@ fun HomeCatalogScreen(
             ) {
                 OutlinedTextField(
                     value = localSearch,
-                    onValueChange = { localSearch = it },
+                    onValueChange = { next ->
+                        viewModel.updateDrafts { it.copy(catalogLocalSearch = next) }
+                    },
                     placeholder = { Text("Cari PCX 160, NMAX, Vario, Denpasar...", fontSize = 12.sp) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     trailingIcon = {
                         if (localSearch.isNotEmpty()) {
-                            IconButton(onClick = {
-                                localSearch = ""
-                                onUpdateFilters("", uiState.selectedBrand, uiState.selectedPriceLabel, uiState.selectedConditionGrade)
-                            }) {
+                            IconButton(
+                                onClick = {
+                                    viewModel.updateDrafts { it.copy(catalogLocalSearch = "") }
+                                    onUpdateFilters(
+                                        "",
+                                        uiState.selectedBrand,
+                                        uiState.selectedPriceLabel,
+                                        uiState.selectedConditionGrade
+                                    )
+                                }
+                            ) {
                                 Icon(Icons.Default.Clear, contentDescription = "Reset")
                             }
                         }
@@ -177,7 +187,6 @@ fun HomeCatalogScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                // Quick Brand Pills
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -209,7 +218,6 @@ fun HomeCatalogScreen(
                     }
                 }
 
-                // Price Label Filter Pills
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -239,7 +247,6 @@ fun HomeCatalogScreen(
             }
         }
 
-        // 3. Loading / Empty / Catalog List
         if (uiState.isLoading && uiState.catalogItems.isEmpty()) {
             item {
                 Box(
@@ -277,7 +284,7 @@ fun HomeCatalogScreen(
                         )
                         Button(
                             onClick = {
-                                localSearch = ""
+                                viewModel.updateDrafts { it.copy(catalogLocalSearch = "") }
                                 onUpdateFilters("", "", "", "")
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = CrimsonRedPrimary)

@@ -1,7 +1,7 @@
 package com.motolens.app
 
-import com.motolens.app.data.remote.BaseUrlValidator
-import com.motolens.app.data.remote.CleartextHttpNotAllowedException
+import com.motolens.app.core.BaseUrlValidator
+import com.motolens.app.core.CleartextHttpNotAllowedException
 import com.motolens.app.data.remote.RetrofitClient
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType

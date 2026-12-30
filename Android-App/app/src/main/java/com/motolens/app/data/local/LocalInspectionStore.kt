@@ -1,41 +1,25 @@
-package com.motolens.app.ml
+package com.motolens.app.data.local
 
 import com.google.gson.Gson
 import com.google.gson.JsonParser
 import com.google.gson.reflect.TypeToken
+import com.motolens.app.domain.model.StoreReadResult
+import com.motolens.app.domain.model.StoredInspectionRecord
+import com.motolens.app.domain.repository.InspectionStoreContract
 import java.io.File
 import java.io.IOException
 
 /**
- * Typed, atomic, migration-aware local inspection history store and navigation guard
- * used for offline durability, schema migration, cascading artifact cleanup, and safe routing.
+ * Typed, atomic, migration-aware local inspection history store
+ * used for offline durability, schema migration, and cascading artifact cleanup.
  */
-data class StoredInspectionRecord(
-    val id: String,
-    val label: String,
-    val confidence: Float,
-    val modelVersion: String,
-    val artifactPath: String?,
-    val schemaVersion: Int = CURRENT_SCHEMA_VERSION
-) {
-    companion object {
-        const val CURRENT_SCHEMA_VERSION = 2
-    }
-}
-
-sealed class StoreReadResult<out T> {
-    data object Empty : StoreReadResult<Nothing>()
-    data class Success<T>(val items: List<T>) : StoreReadResult<T>()
-    data class Failure(val reason: String, val cause: Throwable? = null) : StoreReadResult<Nothing>()
-}
-
 class LocalInspectionStore(
     private val storageFile: File,
     private val maxReadLimit: Int = 50
-) {
+) : InspectionStoreContract {
     private val gson = Gson()
 
-    fun readAll(limit: Int = maxReadLimit): StoreReadResult<StoredInspectionRecord> {
+    override fun readAll(limit: Int): StoreReadResult<StoredInspectionRecord> {
         val effectiveLimit = limit.coerceIn(1, maxReadLimit)
         if (!storageFile.exists()) {
             return StoreReadResult.Empty
@@ -54,10 +38,10 @@ class LocalInspectionStore(
                 val obj = el.asJsonObject
                 val version = if (obj.has("schemaVersion")) obj.get("schemaVersion").asInt else 1
                 val id = obj.get("id")?.asString ?: continue
-                val label = obj.get("label")?.asString ?: DamagePostprocessor.ABSTAIN_LABEL
+                val label = obj.get("label")?.asString ?: DEFAULT_ABSTAIN_LABEL
                 val confidence = obj.get("confidence")?.asFloat ?: 0.0f
                 val modelVersion = if (version < 2) {
-                    obj.get("modelVersion")?.asString ?: DamagePostprocessor.DEFAULT_MODEL_VERSION
+                    obj.get("modelVersion")?.asString ?: DEFAULT_MODEL_VERSION
                 } else {
                     obj.get("modelVersion").asString
                 }
@@ -84,7 +68,7 @@ class LocalInspectionStore(
         }
     }
 
-    fun saveAtomically(records: List<StoredInspectionRecord>): Result<Unit> {
+    override fun saveAtomically(records: List<StoredInspectionRecord>): Result<Unit> {
         return try {
             val parent = storageFile.parentFile
             if (parent != null && !parent.exists() && !parent.mkdirs()) {
@@ -110,7 +94,7 @@ class LocalInspectionStore(
         }
     }
 
-    fun deleteRecordAndArtifacts(recordId: String): Result<Boolean> {
+    override fun deleteRecordAndArtifacts(recordId: String): Result<Boolean> {
         val current = when (val read = readAll(maxReadLimit)) {
             is StoreReadResult.Empty -> return Result.success(false)
             is StoreReadResult.Failure -> return Result.failure(IOException(read.reason, read.cause))
@@ -126,21 +110,9 @@ class LocalInspectionStore(
         val remaining = current.filterNot { it.id == recordId }
         return saveAtomically(remaining).map { true }
     }
-}
 
-object NavigationGuard {
-    private val allowedPublicRoutes = setOf("catalog", "login", "register", "detail")
-    private val allowedPrivateRoutes = setOf("garage", "inspect", "notifications", "inquiries")
-
-    fun resolveRoute(requestedRoute: String?, isAuthenticated: Boolean): String {
-        val clean = requestedRoute?.trim()?.lowercase().orEmpty()
-        if (clean.isEmpty() || clean.contains("..") || clean.contains("://")) {
-            return "catalog"
-        }
-        if (clean in allowedPublicRoutes) return clean
-        if (clean in allowedPrivateRoutes) {
-            return if (isAuthenticated) clean else "login"
-        }
-        return "catalog"
+    companion object {
+        private const val DEFAULT_ABSTAIN_LABEL = "NO_DAMAGE_OR_ABSTAIN"
+        private const val DEFAULT_MODEL_VERSION = "optimized_v2"
     }
 }

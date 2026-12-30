@@ -209,4 +209,85 @@ class TestQualityAuditTest {
         assertTrue("Dynamic versions are forbidden in libs.versions.toml", !dynamicVersionRegex.containsMatchIn(versionCatalog))
         assertTrue("Dynamic versions are forbidden in app/build.gradle.kts", !dynamicVersionRegex.containsMatchIn(appGradle))
     }
+
+    @Test
+    fun mvvmViewModelSealedUiStateLifecycleCollectionAndSixPackageBoundariesAreEnforced() {
+        val androidRoot = resolveTestDir().canonicalFile
+            .parentFile!! // src/test
+            .parentFile!! // src
+            .parentFile!! // app
+            .parentFile!! // Android-App
+
+        val basePkgDir = File(androidRoot, "app/src/main/java/com/motolens/app")
+        val canonicalPackages = listOf("ui", "domain", "data", "ml", "di", "core")
+        for (pkg in canonicalPackages) {
+            val dir = File(basePkgDir, pkg)
+            val ktCount = dir.walkTopDown().count { it.isFile && it.extension == "kt" }
+            assertTrue("Canonical package '$pkg' must exist and be non-empty", dir.isDirectory && ktCount >= 1)
+        }
+
+        val allMainKt = basePkgDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        val importRegex = Regex("""(?m)^import\s+com\.motolens\.app\.([a-z]+)\.""")
+
+        val forbiddenImports = mapOf(
+            "core" to setOf("ui", "domain", "data", "ml", "di"),
+            "domain" to setOf("ui", "data", "ml", "di"),
+            "data" to setOf("ui", "ml", "di"),
+            "ml" to setOf("ui", "data", "di"),
+            "di" to setOf("ui"),
+            "ui" to setOf("data", "ml", "di")
+        )
+
+        val violations = mutableListOf<String>()
+        for (file in allMainKt) {
+            val rel = file.relativeTo(basePkgDir).path.replace('\\', '/')
+            val ownerPkg = rel.substringBefore('/', "")
+            val disallowed = forbiddenImports[ownerPkg] ?: continue
+            val content = file.readText()
+            for (m in importRegex.findAll(content)) {
+                val targetPkg = m.groupValues[1]
+                if (targetPkg in disallowed) {
+                    violations.add("$rel -> $targetPkg")
+                }
+            }
+        }
+        assertTrue("Package boundary violations found: $violations", violations.isEmpty())
+
+        // AND-02.01: Zero mutableStateOf in src/main and every *Screen binds MotoLensViewModel
+        val mutableStateRegex = Regex("""\bmutable(?:Int|Long|Float|Double)?StateOf\s*\(""")
+        val mutableStateOffenders = allMainKt.filter { mutableStateRegex.containsMatchIn(it.readText()) }.map { it.name }
+        assertTrue("mutableStateOf found in src/main: $mutableStateOffenders", mutableStateOffenders.isEmpty())
+
+        val hiltViewModelCount = allMainKt.count { it.readText().contains("@HiltViewModel") }
+        assertTrue("At least one @HiltViewModel must exist", hiltViewModelCount >= 1)
+
+        val screenRegex = Regex("""fun\s+([A-Z][A-Za-z0-9_]*Screen)\s*\(([^)]*)\)""", setOf(RegexOption.DOT_MATCHES_ALL))
+        val screensWithoutVm = mutableListOf<String>()
+        File(basePkgDir, "ui/screens").walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { f ->
+            for (m in screenRegex.findAll(f.readText())) {
+                if (!m.groupValues[2].contains("ViewModel")) {
+                    screensWithoutVm.add("${f.name}:${m.groupValues[1]}")
+                }
+            }
+        }
+        assertTrue("Screens without ViewModel parameter: $screensWithoutVm", screensWithoutVm.isEmpty())
+
+        // AND-06.02: All *UiState declarations must be sealed
+        val uiStateDeclRegex = Regex("""(?m)^\s*((?:sealed\s+|data\s+|open\s+|abstract\s+|internal\s+|private\s+|public\s+)*)(?:class|interface)\s+([A-Za-z0-9_]*UiState)\b""")
+        val nonSealedUiStates = mutableListOf<String>()
+        for (file in allMainKt) {
+            for (m in uiStateDeclRegex.findAll(file.readText())) {
+                if (!m.groupValues[1].contains("sealed")) {
+                    nonSealedUiStates.add("${file.name}:${m.groupValues[2]}")
+                }
+            }
+        }
+        assertTrue("Non-sealed *UiState declarations found: $nonSealedUiStates", nonSealedUiStates.isEmpty())
+
+        // AND-06.03: Zero raw collectAsState() and >= 1 collectAsStateWithLifecycle()
+        val rawCollectCount = allMainKt.sumOf { Regex("""\.collectAsState\s*\(""").findAll(it.readText()).count() }
+        val lifecycleCollectCount = allMainKt.sumOf { Regex("""\.collectAsStateWithLifecycle\s*\(""").findAll(it.readText()).count() }
+        assertEquals("Raw collectAsState() must be 0", 0, rawCollectCount)
+        assertTrue("collectAsStateWithLifecycle() must be used", lifecycleCollectCount >= 1)
+    }
 }

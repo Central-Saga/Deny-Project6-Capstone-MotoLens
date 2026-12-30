@@ -1,12 +1,12 @@
 package com.motolens.app.audit
 
-import com.motolens.app.data.remote.BaseUrlValidationResult
-import com.motolens.app.data.remote.BaseUrlValidator
-import com.motolens.app.data.remote.CleartextHttpNotAllowedException
+import com.motolens.app.core.AppLogger
+import com.motolens.app.core.BaseUrlValidationResult
+import com.motolens.app.core.BaseUrlValidator
+import com.motolens.app.core.CleartextHttpNotAllowedException
+import com.motolens.app.core.ErrorSanitizer
 import com.motolens.app.data.remote.RetrofitClient
 import com.motolens.app.ml.ImageInputValidator
-import com.motolens.app.util.AppLogger
-import com.motolens.app.util.ErrorSanitizer
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.junit.Assert.assertFalse

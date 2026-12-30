@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -22,6 +23,7 @@ import com.motolens.app.ui.theme.CarbonBlack
 import com.motolens.app.ui.theme.CrimsonRedPrimary
 import com.motolens.app.ui.theme.SemanticGoodDealText
 import com.motolens.app.ui.viewmodel.MotoLensViewModel
+import com.motolens.app.ui.viewmodel.ScreenDraftsUiState
 
 object Routes {
     const val CATALOG = "catalog"
@@ -37,11 +39,11 @@ object Routes {
 @Composable
 fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
     val navController = rememberNavController()
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val draftsState by viewModel.draftsState.collectAsStateWithLifecycle()
+    val drafts = (draftsState as ScreenDraftsUiState.Active).drafts
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: Routes.CATALOG
-
-    var showServerDialog by remember { mutableStateOf(false) }
 
     fun navigateTopLevelTab(route: String) {
         navController.navigate(route) {
@@ -55,7 +57,6 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
 
     Scaffold(
         topBar = {
-            // Global Feedback Banner for errors or success messages
             val msg = uiState.errorMessage ?: uiState.successMessage
             if (!msg.isNullOrBlank()) {
                 val isError = uiState.errorMessage != null
@@ -88,7 +89,6 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
             }
         },
         bottomBar = {
-            // Sembunyikan Bottom Navigation Bar saat berada di layar kamera penuh (CAMERA_SCANNER)
             if (currentRoute != Routes.CAMERA_SCANNER) {
                 NavigationBar(
                     containerColor = CarbonBlack,
@@ -186,7 +186,7 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
         ) {
             composable(Routes.CATALOG) {
                 HomeCatalogScreen(
-                    uiState = uiState,
+                    viewModel = viewModel,
                     onUpdateFilters = { search, brand, priceLabel, grade ->
                         viewModel.updateCatalogFilters(search, brand, priceLabel, grade)
                     },
@@ -206,13 +206,13 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
                             navigateTopLevelTab(Routes.LOGIN)
                         }
                     },
-                    onOpenServerDialog = { showServerDialog = true }
+                    onOpenServerDialog = { viewModel.updateDrafts { it.copy(showServerDialog = true) } }
                 )
             }
 
             composable(Routes.DETAIL) {
                 MotorcycleDetailScreen(
-                    uiState = uiState,
+                    viewModel = viewModel,
                     onBack = { navController.popBackStack() },
                     onRetry = { viewModel.retryMotorcycleDetail() },
                     onRequireLogin = {
@@ -243,6 +243,7 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
 
             composable(Routes.CAMERA_SCANNER) {
                 CameraInspectionScreen(
+                    viewModel = viewModel,
                     onBack = {
                         if (!navController.popBackStack()) {
                             navigateTopLevelTab(Routes.CATALOG)
@@ -259,7 +260,7 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
 
             composable(Routes.INSPECTION_FORM) {
                 InspectionFormScreen(
-                    uiState = uiState,
+                    viewModel = viewModel,
                     onRetakePhoto = {
                         if (!navController.popBackStack()) {
                             navController.navigate(Routes.CAMERA_SCANNER) {
@@ -289,7 +290,7 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
 
             composable(Routes.INSPECTION_RESULT) {
                 InspectionResultScreen(
-                    uiState = uiState,
+                    viewModel = viewModel,
                     onBack = {
                         if (!navController.popBackStack()) {
                             navigateTopLevelTab(Routes.CATALOG)
@@ -324,7 +325,7 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
 
             composable(Routes.GARAGE) {
                 GarageAndActivityScreen(
-                    uiState = uiState,
+                    viewModel = viewModel,
                     onRefresh = { viewModel.refreshGarageAndActivity() },
                     onSelectMotorcycle = { id ->
                         viewModel.loadMotorcycleDetail(id)
@@ -347,7 +348,7 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
                     onMarkAllNotificationsRead = {
                         viewModel.markAllNotificationsRead()
                     },
-                    onOpenServerDialog = { showServerDialog = true },
+                    onOpenServerDialog = { viewModel.updateDrafts { it.copy(showServerDialog = true) } },
                     onShowError = { msg -> viewModel.showErrorMessage(msg) },
                     onLogout = {
                         viewModel.logout()
@@ -363,7 +364,7 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
 
             composable(Routes.LOGIN) {
                 LoginScreen(
-                    uiState = uiState,
+                    viewModel = viewModel,
                     onLogin = { email, password ->
                         viewModel.login(email, password) {
                             navController.navigate(Routes.CATALOG) {
@@ -377,13 +378,13 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
                             launchSingleTop = true
                         }
                     },
-                    onOpenServerDialog = { showServerDialog = true }
+                    onOpenServerDialog = { viewModel.updateDrafts { it.copy(showServerDialog = true) } }
                 )
             }
 
             composable(Routes.REGISTER) {
                 RegisterScreen(
-                    uiState = uiState,
+                    viewModel = viewModel,
                     onRegister = { name, email, pass, phone ->
                         viewModel.register(name, email, pass, phone) {
                             navController.navigate(Routes.CATALOG) {
@@ -397,13 +398,13 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
                             navigateTopLevelTab(Routes.LOGIN)
                         }
                     },
-                    onOpenServerDialog = { showServerDialog = true }
+                    onOpenServerDialog = { viewModel.updateDrafts { it.copy(showServerDialog = true) } }
                 )
             }
         }
     }
 
-    if (showServerDialog) {
+    if (drafts.showServerDialog) {
         ServerUrlDialog(
             currentUrl = uiState.activeBaseUrl,
             healthStatusMessage = uiState.healthCheckMessage,
@@ -412,7 +413,7 @@ fun MotoLensAppRoot(viewModel: MotoLensViewModel) {
             onTestHealth = { viewModel.testServerHealth(it) },
             onDismiss = {
                 viewModel.clearHealthCheckMessage()
-                showServerDialog = false
+                viewModel.updateDrafts { it.copy(showServerDialog = false) }
             }
         )
     }

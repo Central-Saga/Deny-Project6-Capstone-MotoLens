@@ -1,15 +1,15 @@
 package com.motolens.app.audit
 
 import com.google.gson.JsonParser
-import com.motolens.app.ml.DamageInferenceEngine
+import com.motolens.app.domain.model.DamagePrediction
+import com.motolens.app.domain.model.ImageHeaderInfo
+import com.motolens.app.domain.model.ImageValidationResult
+import com.motolens.app.domain.model.InspectionPipelineState
+import com.motolens.app.domain.repository.DamageInferenceEngine
 import com.motolens.app.ml.DamagePostprocessor
-import com.motolens.app.ml.DamagePrediction
-import com.motolens.app.ml.ImageHeaderInfo
 import com.motolens.app.ml.ImageInputValidator
 import com.motolens.app.ml.ImagePreprocessor
-import com.motolens.app.ml.ImageValidationResult
 import com.motolens.app.ml.InspectionPipelineController
-import com.motolens.app.ml.InspectionPipelineState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle

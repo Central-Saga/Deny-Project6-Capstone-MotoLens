@@ -27,21 +27,33 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
-import com.motolens.app.data.model.MotorcycleModelRefDto
-import com.motolens.app.util.Formatters
-import com.motolens.app.util.MotorcycleModelMatcher
-import com.motolens.app.util.ResolvedVehicleSelection
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.motolens.app.core.Formatters
+import com.motolens.app.domain.model.MotorcycleModelRef
+import com.motolens.app.domain.util.MotorcycleModelMatcher
+import com.motolens.app.domain.util.ResolvedVehicleSelection
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+
+private data class HybridDropdownState(
+    val brandExpanded: Boolean = false,
+    val modelExpanded: Boolean = false,
+    val isFilteringBrand: Boolean = false,
+    val isFilteringModel: Boolean = false,
+    val brandFieldWidthPx: Int = 0,
+    val modelFieldWidthPx: Int = 0,
+    val brandWasFocused: Boolean = false,
+    val modelWasFocused: Boolean = false,
+    val brandLastDismissMs: Long = 0L,
+    val modelLastDismissMs: Long = 0L
+)
 
 /**
  * Input hibrida Merek & Tipe/Model Motor (Dropdown Saran Master + Bebas Ketik Sendiri).
- *
- * Menggunakan `Box` anchor + `DropdownMenu(..., properties = PopupProperties(focusable = false))`
- * dan tombol panah `IconButton` eksplisit agar daftar dropdown tidak pernah terblokir/tertutup
- * oleh fokus keyboard (IME) di perangkat Android fisik, sekaligus tetap memungkinkan ketik bebas.
  */
 @Composable
 fun HybridVehicleModelInput(
-    models: List<MotorcycleModelRefDto>,
+    models: List<MotorcycleModelRef>,
     brandValue: String,
     modelValue: String,
     onBrandChange: (String) -> Unit,
@@ -53,17 +65,8 @@ fun HybridVehicleModelInput(
 ) {
     val density = LocalDensity.current
 
-    var brandExpanded by remember { mutableStateOf(false) }
-    var modelExpanded by remember { mutableStateOf(false) }
-    var isFilteringBrand by remember { mutableStateOf(false) }
-    var isFilteringModel by remember { mutableStateOf(false) }
-
-    var brandFieldWidthPx by remember { mutableIntStateOf(0) }
-    var modelFieldWidthPx by remember { mutableIntStateOf(0) }
-    var brandWasFocused by remember { mutableStateOf(false) }
-    var modelWasFocused by remember { mutableStateOf(false) }
-    var brandLastDismissMs by remember { mutableLongStateOf(0L) }
-    var modelLastDismissMs by remember { mutableLongStateOf(0L) }
+    val dropdownFlow = remember { MutableStateFlow(HybridDropdownState()) }
+    val state by dropdownFlow.collectAsStateWithLifecycle()
 
     val brandInteractionSource = remember { MutableInteractionSource() }
     val modelInteractionSource = remember { MutableInteractionSource() }
@@ -71,37 +74,35 @@ fun HybridVehicleModelInput(
     val allBrands = remember(models) {
         MotorcycleModelMatcher.distinctBrands(models)
     }
-    val suggestedBrands = remember(models, brandValue, isFilteringBrand) {
+    val suggestedBrands = remember(models, brandValue, state.isFilteringBrand) {
         MotorcycleModelMatcher.suggestBrands(
             models = models,
             query = brandValue,
-            isFiltering = isFilteringBrand
+            isFiltering = state.isFilteringBrand
         )
     }
-    val suggestedModels = remember(models, brandValue, modelValue, isFilteringModel) {
+    val suggestedModels = remember(models, brandValue, modelValue, state.isFilteringModel) {
         MotorcycleModelMatcher.suggestModelsForBrand(
             models = models,
             brandInput = brandValue,
             modelQuery = modelValue,
-            isFiltering = isFilteringModel
+            isFiltering = state.isFilteringModel
         )
     }
     val resolved: ResolvedVehicleSelection = remember(models, brandValue, modelValue) {
         MotorcycleModelMatcher.resolveSelection(models, brandValue, modelValue)
     }
 
-    // Membuka dropdown seluruh opsi merek saat field Merek diketuk (termasuk jika sudah fokus)
     LaunchedEffect(brandInteractionSource, allBrands) {
         brandInteractionSource.interactions.collect { interaction ->
             if (interaction is PressInteraction.Release && allBrands.isNotEmpty()) {
-                isFilteringBrand = false
-                modelExpanded = false
-                brandExpanded = true
+                dropdownFlow.update {
+                    it.copy(isFilteringBrand = false, modelExpanded = false, brandExpanded = true)
+                }
             }
         }
     }
 
-    // Membuka dropdown seluruh opsi model milik merek terpilih saat field Model diketuk
     LaunchedEffect(modelInteractionSource, models, brandValue) {
         modelInteractionSource.interactions.collect { interaction ->
             if (interaction is PressInteraction.Release) {
@@ -112,9 +113,9 @@ fun HybridVehicleModelInput(
                     isFiltering = false
                 )
                 if (available.isNotEmpty()) {
-                    isFilteringModel = false
-                    brandExpanded = false
-                    modelExpanded = true
+                    dropdownFlow.update {
+                        it.copy(isFilteringModel = false, brandExpanded = false, modelExpanded = true)
+                    }
                 }
             }
         }
@@ -124,7 +125,6 @@ fun HybridVehicleModelInput(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // 0. Status Pemuatan Daftar Master Referensi (Loading / Retry / Info)
         if (isLoadingModels) {
             Surface(
                 color = Color(0xFFF1F5F9),
@@ -228,16 +228,15 @@ fun HybridVehicleModelInput(
             }
         }
 
-        // 1. Merek Motor — Editable Dropdown (Pilih atau Ketik Bebas)
-        val isBrandMenuVisible = brandExpanded && suggestedBrands.isNotEmpty()
+        val isBrandMenuVisible = state.brandExpanded && suggestedBrands.isNotEmpty()
         Box(modifier = Modifier.fillMaxWidth()) {
             OutlinedTextField(
                 value = brandValue,
                 onValueChange = { next ->
                     onBrandChange(next)
-                    isFilteringBrand = true
-                    modelExpanded = false
-                    brandExpanded = true
+                    dropdownFlow.update {
+                        it.copy(isFilteringBrand = true, modelExpanded = false, brandExpanded = true)
+                    }
                 },
                 label = { Text("Merek Motor (Pilih atau Ketik Bebas)") },
                 placeholder = { Text("Contoh: Honda, Yamaha, Kawasaki, Suzuki") },
@@ -246,13 +245,13 @@ fun HybridVehicleModelInput(
                 trailingIcon = {
                     IconButton(
                         onClick = {
-                            if (brandExpanded) {
-                                brandExpanded = false
-                            } else if (SystemClock.uptimeMillis() - brandLastDismissMs > 220L) {
-                                isFilteringBrand = false
-                                modelExpanded = false
+                            if (state.brandExpanded) {
+                                dropdownFlow.update { it.copy(brandExpanded = false) }
+                            } else if (SystemClock.uptimeMillis() - state.brandLastDismissMs > 220L) {
                                 if (allBrands.isNotEmpty()) {
-                                    brandExpanded = true
+                                    dropdownFlow.update {
+                                        it.copy(isFilteringBrand = false, modelExpanded = false, brandExpanded = true)
+                                    }
                                 } else {
                                     onReloadModels?.invoke()
                                 }
@@ -268,29 +267,37 @@ fun HybridVehicleModelInput(
                 modifier = Modifier
                     .fillMaxWidth()
                     .onGloballyPositioned { coordinates ->
-                        brandFieldWidthPx = coordinates.size.width
+                        dropdownFlow.update { it.copy(brandFieldWidthPx = coordinates.size.width) }
                     }
                     .onFocusChanged { focusState ->
-                        if (focusState.isFocused && !brandWasFocused && allBrands.isNotEmpty()) {
-                            isFilteringBrand = false
-                            modelExpanded = false
-                            brandExpanded = true
+                        val shouldExpand = focusState.isFocused && !state.brandWasFocused && allBrands.isNotEmpty()
+                        dropdownFlow.update {
+                            if (shouldExpand) {
+                                it.copy(
+                                    isFilteringBrand = false,
+                                    modelExpanded = false,
+                                    brandExpanded = true,
+                                    brandWasFocused = true
+                                )
+                            } else {
+                                it.copy(brandWasFocused = focusState.isFocused)
+                            }
                         }
-                        brandWasFocused = focusState.isFocused
                     }
             )
 
             DropdownMenu(
                 expanded = isBrandMenuVisible,
                 onDismissRequest = {
-                    brandExpanded = false
-                    brandLastDismissMs = SystemClock.uptimeMillis()
+                    dropdownFlow.update {
+                        it.copy(brandExpanded = false, brandLastDismissMs = SystemClock.uptimeMillis())
+                    }
                 },
                 properties = PopupProperties(focusable = false),
                 modifier = Modifier
                     .then(
-                        if (brandFieldWidthPx > 0) {
-                            Modifier.width(with(density) { brandFieldWidthPx.toDp() })
+                        if (state.brandFieldWidthPx > 0) {
+                            Modifier.width(with(density) { state.brandFieldWidthPx.toDp() })
                         } else {
                             Modifier.fillMaxWidth(0.9f)
                         }
@@ -335,10 +342,6 @@ fun HybridVehicleModelInput(
                         modifier = if (isSelected) Modifier.background(Color(0xFFFEF2F2)) else Modifier,
                         onClick = {
                             onBrandChange(brandOption)
-                            isFilteringBrand = false
-                            brandExpanded = false
-
-                            // Jika tipe saat ini bukan milik merek baru, kosongkan agar daftar tipe merek baru langsung siap dipilih
                             val modelBelongsToBrand = models.any {
                                 it.brand.trim().equals(brandOption, ignoreCase = true) &&
                                     it.modelName.trim().equals(modelValue.trim(), ignoreCase = true)
@@ -352,9 +355,13 @@ fun HybridVehicleModelInput(
                                 modelQuery = "",
                                 isFiltering = false
                             )
-                            if (modelsForSelectedBrand.isNotEmpty()) {
-                                isFilteringModel = false
-                                modelExpanded = true
+                            dropdownFlow.update {
+                                it.copy(
+                                    isFilteringBrand = false,
+                                    brandExpanded = false,
+                                    isFilteringModel = false,
+                                    modelExpanded = modelsForSelectedBrand.isNotEmpty()
+                                )
                             }
                         }
                     )
@@ -362,8 +369,7 @@ fun HybridVehicleModelInput(
             }
         }
 
-        // 2. Tipe / Model Motor — Editable Dropdown (Pilih atau Ketik Bebas)
-        val isModelMenuVisible = modelExpanded && suggestedModels.isNotEmpty()
+        val isModelMenuVisible = state.modelExpanded && suggestedModels.isNotEmpty()
         val brandModelCount = remember(models, brandValue) {
             MotorcycleModelMatcher.suggestModelsForBrand(
                 models = models,
@@ -378,9 +384,9 @@ fun HybridVehicleModelInput(
                 value = modelValue,
                 onValueChange = { next ->
                     onModelChange(next)
-                    isFilteringModel = true
-                    brandExpanded = false
-                    modelExpanded = true
+                    dropdownFlow.update {
+                        it.copy(isFilteringModel = true, brandExpanded = false, modelExpanded = true)
+                    }
                 },
                 label = {
                     val suffix = if (brandValue.isNotBlank() && brandModelCount > 0) {
@@ -396,11 +402,9 @@ fun HybridVehicleModelInput(
                 trailingIcon = {
                     IconButton(
                         onClick = {
-                            if (modelExpanded) {
-                                modelExpanded = false
-                            } else if (SystemClock.uptimeMillis() - modelLastDismissMs > 220L) {
-                                isFilteringModel = false
-                                brandExpanded = false
+                            if (state.modelExpanded) {
+                                dropdownFlow.update { it.copy(modelExpanded = false) }
+                            } else if (SystemClock.uptimeMillis() - state.modelLastDismissMs > 220L) {
                                 val available = MotorcycleModelMatcher.suggestModelsForBrand(
                                     models = models,
                                     brandInput = brandValue,
@@ -408,7 +412,9 @@ fun HybridVehicleModelInput(
                                     isFiltering = false
                                 )
                                 if (available.isNotEmpty()) {
-                                    modelExpanded = true
+                                    dropdownFlow.update {
+                                        it.copy(isFilteringModel = false, brandExpanded = false, modelExpanded = true)
+                                    }
                                 } else if (models.isEmpty()) {
                                     onReloadModels?.invoke()
                                 }
@@ -424,37 +430,46 @@ fun HybridVehicleModelInput(
                 modifier = Modifier
                     .fillMaxWidth()
                     .onGloballyPositioned { coordinates ->
-                        modelFieldWidthPx = coordinates.size.width
+                        dropdownFlow.update { it.copy(modelFieldWidthPx = coordinates.size.width) }
                     }
                     .onFocusChanged { focusState ->
-                        if (focusState.isFocused && !modelWasFocused) {
-                            val available = MotorcycleModelMatcher.suggestModelsForBrand(
+                        val available = if (focusState.isFocused && !state.modelWasFocused) {
+                            MotorcycleModelMatcher.suggestModelsForBrand(
                                 models = models,
                                 brandInput = brandValue,
                                 modelQuery = modelValue,
                                 isFiltering = false
                             )
+                        } else {
+                            emptyList()
+                        }
+                        dropdownFlow.update {
                             if (available.isNotEmpty()) {
-                                isFilteringModel = false
-                                brandExpanded = false
-                                modelExpanded = true
+                                it.copy(
+                                    isFilteringModel = false,
+                                    brandExpanded = false,
+                                    modelExpanded = true,
+                                    modelWasFocused = true
+                                )
+                            } else {
+                                it.copy(modelWasFocused = focusState.isFocused)
                             }
                         }
-                        modelWasFocused = focusState.isFocused
                     }
             )
 
             DropdownMenu(
                 expanded = isModelMenuVisible,
                 onDismissRequest = {
-                    modelExpanded = false
-                    modelLastDismissMs = SystemClock.uptimeMillis()
+                    dropdownFlow.update {
+                        it.copy(modelExpanded = false, modelLastDismissMs = SystemClock.uptimeMillis())
+                    }
                 },
                 properties = PopupProperties(focusable = false),
                 modifier = Modifier
                     .then(
-                        if (modelFieldWidthPx > 0) {
-                            Modifier.width(with(density) { modelFieldWidthPx.toDp() })
+                        if (state.modelFieldWidthPx > 0) {
+                            Modifier.width(with(density) { state.modelFieldWidthPx.toDp() })
                         } else {
                             Modifier.fillMaxWidth(0.9f)
                         }
@@ -499,16 +514,19 @@ fun HybridVehicleModelInput(
                         onClick = {
                             onBrandChange(modelOption.brand)
                             onModelChange(modelOption.modelName)
-                            isFilteringBrand = false
-                            isFilteringModel = false
-                            modelExpanded = false
+                            dropdownFlow.update {
+                                it.copy(
+                                    isFilteringBrand = false,
+                                    isFilteringModel = false,
+                                    modelExpanded = false
+                                )
+                            }
                         }
                     )
                 }
             }
         }
 
-        // 3. Status Matching Indicator Pill (Master Reference vs Custom Input)
         if (resolved.matchedModel != null) {
             val matched = resolved.matchedModel
             Surface(
