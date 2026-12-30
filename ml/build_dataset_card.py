@@ -20,8 +20,8 @@ import sys
 from pathlib import Path
 from typing import Any, Dict
 
-from ML.build_model_card import MODEL_CARD_PATH
-from ML.export_golden import (
+from ml.build_model_card import MODEL_CARD_PATH
+from ml.export_golden import (
     GOLDEN_CASES_PATH,
     LABELS_PATH,
     MANIFEST_PATH,
@@ -31,7 +31,7 @@ from ML.export_golden import (
     sha256_file,
 )
 
-DATASET_CARD_PATH = REPO_ROOT / "ML" / "dataset_card.json"
+DATASET_CARD_PATH = REPO_ROOT / "ml" / "dataset_card.json"
 
 
 def build_dataset_card() -> Dict[str, Any]:

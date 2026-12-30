@@ -15,8 +15,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ML.export_golden import LABELS_PATH, REPO_ROOT, load_labels
-from ML.prepare import (
+from ml.export_golden import LABELS_PATH, REPO_ROOT, load_labels
+from ml.prepare import (
     CANONICAL_HEADER,
     SPLIT_MANIFEST_PATH,
     SPLITS_DIR,
@@ -103,14 +103,14 @@ class TestDatasetSplits(unittest.TestCase):
 
     def test_04_prepare_check_split_is_deterministic_and_matches_test_digest(self) -> None:
         proc1 = subprocess.run(
-            [sys.executable, "-m", "ML.prepare", "--check-split"],
+            [sys.executable, "-m", "ml.prepare", "--check-split"],
             cwd=str(REPO_ROOT),
             capture_output=True,
             text=True,
             check=False,
         )
         proc2 = subprocess.run(
-            [sys.executable, "-m", "ML.prepare", "--check-split"],
+            [sys.executable, "-m", "ml.prepare", "--check-split"],
             cwd=str(REPO_ROOT),
             capture_output=True,
             text=True,

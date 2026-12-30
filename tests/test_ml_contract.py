@@ -20,7 +20,7 @@ import cv2
 import numpy as np
 import onnxruntime as ort
 
-from ML.export_golden import (
+from ml.export_golden import (
     CONTRACT_DIR,
     GOLDEN_CASES_PATH,
     LABELS_PATH,
@@ -167,7 +167,7 @@ class TestMlContract(unittest.TestCase):
 
     def test_04_evaluate_script_exits_zero_and_generates_valid_reports(self) -> None:
         proc = subprocess.run(
-            [sys.executable, "-m", "ML.evaluate"],
+            [sys.executable, "-m", "ml.evaluate"],
             cwd=str(REPO_ROOT),
             capture_output=True,
             text=True,

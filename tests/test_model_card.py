@@ -15,8 +15,8 @@ import unittest
 from pathlib import Path
 from typing import Any, List, Tuple
 
-from ML.build_model_card import EVAL_REPORT_PATH, MODEL_CARD_PATH, inspect_onnx_parameter_count
-from ML.export_golden import (
+from ml.build_model_card import EVAL_REPORT_PATH, MODEL_CARD_PATH, inspect_onnx_parameter_count
+from ml.export_golden import (
     LABELS_PATH,
     MANIFEST_PATH,
     MODEL_PATH,
@@ -205,7 +205,7 @@ class TestModelCard(unittest.TestCase):
         self.assertIsNone(PERSONAL_PATH_RE.search(self.raw_text), "Personal local path found in model_card.json")
 
         proc = subprocess.run(
-            [sys.executable, "-m", "ML.build_model_card", "--check"],
+            [sys.executable, "-m", "ml.build_model_card", "--check"],
             cwd=str(REPO_ROOT),
             capture_output=True,
             text=True,

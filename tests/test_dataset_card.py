@@ -14,9 +14,9 @@ import sys
 import unittest
 from typing import Any, List, Tuple
 
-from ML.build_dataset_card import DATASET_CARD_PATH
-from ML.build_model_card import MODEL_CARD_PATH
-from ML.export_golden import (
+from ml.build_dataset_card import DATASET_CARD_PATH
+from ml.build_model_card import MODEL_CARD_PATH
+from ml.export_golden import (
     LABELS_PATH,
     MANIFEST_PATH,
     REPO_ROOT,
@@ -154,7 +154,7 @@ class TestDatasetCard(unittest.TestCase):
         self.assertIsNone(PERSONAL_PATH_RE.search(self.raw_text), "Personal local path found in dataset_card.json")
 
         proc = subprocess.run(
-            [sys.executable, "-m", "ML.build_dataset_card", "--check"],
+            [sys.executable, "-m", "ml.build_dataset_card", "--check"],
             cwd=str(REPO_ROOT),
             capture_output=True,
             text=True,

@@ -11,6 +11,7 @@ deterministic ONNX Runtime CPU evaluation, and writes:
 
 from __future__ import annotations
 
+import argparse
 import csv
 import json
 import sys
@@ -21,7 +22,7 @@ import cv2
 import numpy as np
 import onnxruntime as ort
 
-from ML.export_golden import (
+from ml.export_golden import (
     CONTRACT_DIR,
     GOLDEN_CASES_PATH,
     LABELS_PATH,
@@ -238,9 +239,31 @@ def evaluate() -> Dict[str, Any]:
     return report
 
 
-if __name__ == "__main__":
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Evaluate MotoLens YOLOv8n ONNX model against canonical contract & golden fixtures."
+    )
+    parser.add_argument(
+        "--check-report",
+        action="store_true",
+        help="Validate existing reports/evaluation_report.json without overwriting files.",
+    )
+    args = parser.parse_args()
+
+    if args.check_report:
+        if not EVAL_REPORT_PATH.is_file():
+            print(f"Missing evaluation report: {EVAL_REPORT_PATH}", file=sys.stderr)
+            return 1
+        data = json.loads(EVAL_REPORT_PATH.read_text(encoding="utf-8"))
+        ok = bool(data.get("all_checks_passed"))
+        print(f"Report verified: {EVAL_REPORT_PATH} (all_checks_passed={ok})")
+        return 0 if ok else 1
+
     res = evaluate()
     print(f"Evaluated {res['num_evaluated_ids']} IDs -> {PREDICTIONS_CSV_PATH}")
     print(f"Report written -> {EVAL_REPORT_PATH} (all_checks_passed={res['all_checks_passed']})")
-    if not res["all_checks_passed"]:
-        sys.exit(1)
+    return 0 if res["all_checks_passed"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

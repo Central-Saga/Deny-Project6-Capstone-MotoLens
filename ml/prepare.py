@@ -26,7 +26,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import cv2
 import numpy as np
 
-from ML.export_golden import (
+from ml.export_golden import (
     CONTRACT_DIR,
     GOLDEN_CASES_PATH,
     LABELS_PATH,

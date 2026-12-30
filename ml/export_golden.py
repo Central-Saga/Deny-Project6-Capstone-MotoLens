@@ -27,7 +27,7 @@ LABELS_PATH = CONTRACT_DIR / "labels.txt"
 NORM_PATH = CONTRACT_DIR / "normalization.json"
 MANIFEST_PATH = CONTRACT_DIR / "model_manifest.json"
 GOLDEN_CASES_PATH = GOLDEN_DIR / "cases.jsonl"
-METRICS_PATH = REPO_ROOT / "ML" / "evaluation" / "metrics.json"
+METRICS_PATH = REPO_ROOT / "ml" / "evaluation" / "metrics.json"
 
 GOLDEN_VERSION = "1.0.0"
 ATOL = 0.0001
