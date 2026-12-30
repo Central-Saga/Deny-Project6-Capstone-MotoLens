@@ -57,7 +57,22 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.dependsOn("prepareRobolectricOfflineSdk")
+            it.systemProperty("robolectric.offline", "true")
+            it.systemProperty(
+                "robolectric.dependency.dir",
+                layout.buildDirectory.dir("robolectric-sdk").get().asFile.absolutePath
+            )
+        }
     }
+}
+
+val robolectricSdkDeps by configurations.creating
+
+val prepareRobolectricOfflineSdk by tasks.registering(Copy::class) {
+    from(robolectricSdkDeps)
+    into(layout.buildDirectory.dir("robolectric-sdk"))
 }
 
 kotlin {
@@ -143,4 +158,6 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
+    robolectricSdkDeps(libs.robolectric.android.all.sdk33)
+    robolectricSdkDeps(libs.robolectric.android.all.sdk35)
 }

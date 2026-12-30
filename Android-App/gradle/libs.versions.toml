@@ -21,6 +21,8 @@ coroutines = "1.9.0"
 playServicesLocation = "21.3.0"
 junit = "4.13.2"
 robolectric = "4.14.1"
+robolectricSdk33 = "13-robolectric-9030017-i7"
+robolectricSdk35 = "15-robolectric-12650502-i7"
 androidxTestCore = "1.6.1"
 
 [libraries]
@@ -61,6 +63,8 @@ play-services-location = { group = "com.google.android.gms", name = "play-servic
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+robolectric-android-all-sdk33 = { group = "org.robolectric", name = "android-all-instrumented", version.ref = "robolectricSdk33" }
+robolectric-android-all-sdk35 = { group = "org.robolectric", name = "android-all-instrumented", version.ref = "robolectricSdk35" }
 androidx-test-core = { group = "androidx.test", name = "core", version.ref = "androidxTestCore" }
 hilt-android = { group = "com.google.dagger", name = "hilt-android", version.ref = "hilt" }
 hilt-compiler = { group = "com.google.dagger", name = "hilt-android-compiler", version.ref = "hilt" }
