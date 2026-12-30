@@ -68,10 +68,12 @@ android {
     }
 }
 
-val robolectricSdkDeps by configurations.creating
+val robolectricSdk33Deps by configurations.creating
+val robolectricSdk35Deps by configurations.creating
 
-val prepareRobolectricOfflineSdk by tasks.registering(Copy::class) {
-    from(robolectricSdkDeps)
+val prepareRobolectricOfflineSdk by tasks.registering(Sync::class) {
+    from(robolectricSdk33Deps)
+    from(robolectricSdk35Deps)
     into(layout.buildDirectory.dir("robolectric-sdk"))
 }
 
@@ -158,6 +160,6 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
-    robolectricSdkDeps(libs.robolectric.android.all.sdk33)
-    robolectricSdkDeps(libs.robolectric.android.all.sdk35)
+    robolectricSdk33Deps(libs.robolectric.android.all.sdk33)
+    robolectricSdk35Deps(libs.robolectric.android.all.sdk35)
 }
